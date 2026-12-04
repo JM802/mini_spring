@@ -22,18 +22,64 @@ import edu.minispring.library.ReaderType;
 import edu.minispring.venue.VenueAssembly;
 import edu.minispring.venue.VenueOperations;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Document;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.xpath.XPathConstants;
+import javax.xml.xpath.XPathFactory;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BaselineContractTest {
+    @Test
+    void reactorKeepsTheAgreedDependencyDirection() throws Exception {
+        Path project = Path.of("").toAbsolutePath().getParent();
+        Map<String, Set<String>> expected = Map.of(
+                "minispring-core", Set.of(),
+                "demo-venue", Set.of("minispring-core:compile"),
+                "demo-library", Set.of("minispring-core:compile"),
+                "minispring-tests", Set.of("minispring-core:test", "demo-venue:test", "demo-library:test"));
+
+        var parser = DocumentBuilderFactory.newInstance();
+        parser.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        var xpath = XPathFactory.newInstance().newXPath();
+        Document parent = parser.newDocumentBuilder().parse(project.resolve("pom.xml").toFile());
+        var inherited = (org.w3c.dom.NodeList) xpath.evaluate(
+                "/project/dependencies/dependency", parent, XPathConstants.NODESET);
+        assertEquals(0, inherited.getLength(), "The parent must not add inherited dependencies");
+
+        for (var module : expected.entrySet()) {
+            Document pom = parser.newDocumentBuilder().parse(project.resolve(module.getKey()).resolve("pom.xml").toFile());
+            var dependencies = (org.w3c.dom.NodeList) xpath.evaluate(
+                    "/project/dependencies/dependency", pom, XPathConstants.NODESET);
+            Set<String> internal = new HashSet<>();
+            for (int i = 0; i < dependencies.getLength(); i++) {
+                var dependency = dependencies.item(i);
+                String group = xpath.evaluate("groupId", dependency);
+                String artifact = xpath.evaluate("artifactId", dependency);
+                String scope = xpath.evaluate("scope", dependency);
+                if ("edu.minispring".equals(group)) {
+                    internal.add(artifact + ":" + (scope.isEmpty() ? "compile" : scope));
+                } else {
+                    assertEquals("test", scope, module.getKey() + " dependency " + artifact);
+                }
+            }
+            assertEquals(module.getValue(), internal, module.getKey());
+        }
+    }
+
     @Test
     void coreExposesTheAgreedTypes() throws ReflectiveOperationException {
         assertTrue(AutoCloseable.class.isAssignableFrom(MiniApplicationContext.class));

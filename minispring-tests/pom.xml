@@ -13,16 +13,19 @@
       <groupId>edu.minispring</groupId>
       <artifactId>minispring-core</artifactId>
       <version>${project.version}</version>
+      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>edu.minispring</groupId>
       <artifactId>demo-venue</artifactId>
       <version>${project.version}</version>
+      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>edu.minispring</groupId>
       <artifactId>demo-library</artifactId>
       <version>${project.version}</version>
+      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
