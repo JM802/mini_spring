@@ -1,8 +1,8 @@
 package edu.minispring.library;
 
 public class StudentPolicy implements BorrowPolicy {
+    @Override
     public int loanDays() {
-        throw new UnsupportedOperationException();
+        return 14;
     }
-
 }
