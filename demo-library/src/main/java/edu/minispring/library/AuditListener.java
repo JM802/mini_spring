@@ -1,12 +1,17 @@
 package edu.minispring.library;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class AuditListener implements BorrowListener {
+    private final List<BorrowSucceededEvent> events = new ArrayList<>();
+
+    @Override
     public void onBorrowSucceeded(BorrowSucceededEvent event) {
-        throw new UnsupportedOperationException();
+        events.add(event);
     }
 
-    public java.util.List<BorrowSucceededEvent> getEvents() {
-        throw new UnsupportedOperationException();
+    public List<BorrowSucceededEvent> getEvents() {
+        return List.copyOf(events);
     }
-
 }

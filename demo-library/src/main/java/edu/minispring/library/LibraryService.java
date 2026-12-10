@@ -1,21 +1,29 @@
 package edu.minispring.library;
 
+import edu.minispring.core.Monitored;
+
 public class LibraryService extends AbstractBorrowWorkflow implements LibraryOperations {
-    public LibraryService(BookRepository repository, BorrowRecordStore records, BorrowPolicyRouter router, BorrowEventPublisher publisher) {
+    private final BorrowEventPublisher publisher;
+
+    public LibraryService(BookRepository repository, BorrowRecordStore records,
+                          BorrowPolicyRouter router, BorrowEventPublisher publisher) {
         super(repository, records, router);
+        this.publisher = publisher;
     }
 
-    @edu.minispring.core.Monitored
+    @Override
+    @Monitored
     public BorrowRecord borrow(BorrowRequest request) {
-        throw new UnsupportedOperationException();
+        return executeBorrow(request);
     }
 
+    @Override
     public void returnBook(String bookId) {
-        throw new UnsupportedOperationException();
+        findBook(bookId).giveBack();
     }
 
+    @Override
     protected void afterBorrow(BorrowSucceededEvent event) {
-        throw new UnsupportedOperationException();
+        publisher.publish(event);
     }
-
 }

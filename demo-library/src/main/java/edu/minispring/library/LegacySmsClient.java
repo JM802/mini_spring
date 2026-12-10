@@ -1,12 +1,17 @@
 package edu.minispring.library;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public final class LegacySmsClient {
+    private final List<Delivery> deliveries = new ArrayList<>();
+
     public boolean pushText(String phone, String text) {
-        throw new UnsupportedOperationException();
+        deliveries.add(new Delivery(phone, text));
+        return true;
     }
 
-    public java.util.List<Delivery> getDeliveries() {
-        throw new UnsupportedOperationException();
+    public List<Delivery> getDeliveries() {
+        return List.copyOf(deliveries);
     }
-
 }

@@ -1,3 +1,11 @@
+# Maven 构建产物
 target/
+
+# 本地 IDE 配置和缓存
 .idea/
 *.iml
+.vscode/
+.metals/
+
+# Word 打开文档时生成的临时锁文件
+~$*.docx
