@@ -8,6 +8,9 @@
     <version>1.0-SNAPSHOT</version>
   </parent>
   <artifactId>demo-library</artifactId>
+  <properties>
+    <argLine></argLine>
+  </properties>
   <dependencies>
     <dependency>
       <groupId>edu.minispring</groupId>
@@ -19,5 +22,35 @@
       <artifactId>junit-jupiter</artifactId>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>org.mockito</groupId>
+      <artifactId>mockito-core</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>3.8.1</version>
+        <executions>
+          <execution>
+            <id>resolve-mockito-agent</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>properties</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <argLine>@{argLine} "-javaagent:${org.mockito:mockito-core:jar}"</argLine>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>
