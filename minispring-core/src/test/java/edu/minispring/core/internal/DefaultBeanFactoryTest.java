@@ -1,18 +1,5 @@
 package edu.minispring.core.internal;
 
-import edu.minispring.core.AmbiguousBeanException;
-import edu.minispring.core.BeanCreationException;
-import edu.minispring.core.BeanDestructionException;
-import edu.minispring.core.BeanTypeException;
-import edu.minispring.core.CircularDependencyException;
-import edu.minispring.core.Destroy;
-import edu.minispring.core.Init;
-import edu.minispring.core.NoSuchBeanException;
-import edu.minispring.core.Qualifier;
-import edu.minispring.core.ScopeType;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,6 +12,19 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import edu.minispring.core.AmbiguousBeanException;
+import edu.minispring.core.BeanCreationException;
+import edu.minispring.core.BeanDestructionException;
+import edu.minispring.core.BeanTypeException;
+import edu.minispring.core.CircularDependencyException;
+import edu.minispring.core.Destroy;
+import edu.minispring.core.Init;
+import edu.minispring.core.NoSuchBeanException;
+import edu.minispring.core.Qualifier;
+import edu.minispring.core.ScopeType;
 
 class DefaultBeanFactoryTest {
 
