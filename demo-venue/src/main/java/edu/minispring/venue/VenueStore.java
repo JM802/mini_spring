@@ -1,13 +1,24 @@
 package edu.minispring.venue;
 
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * In-memory store preserving venue reservation records in insertion order.
+ */
 public class VenueStore {
+    private final List<String> records = new ArrayList<>();
+
     public VenueStore() {}
+
     public void save(String record) {
-        throw new UnsupportedOperationException();
+        if (record == null || record.isBlank()) {
+            throw new IllegalArgumentException("Venue record must not be null or blank");
+        }
+        records.add(record);
     }
 
-    public java.util.List<String> findAll() {
-        throw new UnsupportedOperationException();
+    public List<String> findAll() {
+        return List.copyOf(records);
     }
-
 }
