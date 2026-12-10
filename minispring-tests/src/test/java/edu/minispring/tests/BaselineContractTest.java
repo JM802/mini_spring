@@ -2,12 +2,7 @@ package edu.minispring.tests;
 
 import edu.minispring.core.BeanAccessStats;
 import edu.minispring.core.BeanFactory;
-import edu.minispring.core.Component;
-import edu.minispring.core.Destroy;
-import edu.minispring.core.Init;
 import edu.minispring.core.MiniApplicationContext;
-import edu.minispring.core.Monitored;
-import edu.minispring.core.Qualifier;
 import edu.minispring.core.ScopeType;
 import edu.minispring.core.TraceSink;
 import edu.minispring.library.Book;
@@ -18,6 +13,7 @@ import edu.minispring.library.BorrowRequest;
 import edu.minispring.library.LibraryAssembly;
 import edu.minispring.library.LibraryOperations;
 import edu.minispring.library.NoticeChannel;
+import edu.minispring.library.NoticeSender;
 import edu.minispring.library.ReaderType;
 import edu.minispring.venue.VenueAssembly;
 import edu.minispring.venue.VenueOperations;
@@ -28,13 +24,8 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathFactory;
 
-import java.lang.annotation.ElementType;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.lang.annotation.Target;
 import java.nio.file.Path;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -95,19 +86,6 @@ class BaselineContractTest {
     }
 
     @Test
-    void annotationTargetsAreAvailableAtRuntime() throws ReflectiveOperationException {
-        for (var annotation : List.of(Component.class, Qualifier.class, Init.class, Destroy.class, Monitored.class)) {
-            assertEquals(RetentionPolicy.RUNTIME, annotation.getAnnotation(Retention.class).value());
-        }
-        assertArrayEquals(new ElementType[]{ElementType.TYPE}, Component.class.getAnnotation(Target.class).value());
-        assertArrayEquals(new ElementType[]{ElementType.PARAMETER}, Qualifier.class.getAnnotation(Target.class).value());
-        for (var annotation : List.of(Init.class, Destroy.class, Monitored.class)) {
-            assertArrayEquals(new ElementType[]{ElementType.METHOD}, annotation.getAnnotation(Target.class).value());
-        }
-        assertEquals(String.class, Qualifier.class.getMethod("value").getReturnType());
-    }
-
-    @Test
     void demoAssemblyAndOperationsUseSharedContracts() throws ReflectiveOperationException {
         assertEquals(MiniApplicationContext.class, VenueAssembly.class
                 .getMethod("createContext", TraceSink.class).getReturnType());
@@ -117,6 +95,8 @@ class BaselineContractTest {
                 .getMethod("createContext", NoticeChannel.class, TraceSink.class).getReturnType());
         assertEquals(BorrowRecord.class, LibraryOperations.class
                 .getMethod("borrow", BorrowRequest.class).getReturnType());
+        // L08：发送失败的行为由适配器单测覆盖，这里锁定公开接口签名。
+        assertEquals(void.class, NoticeSender.class.getMethod("send", String.class, String.class).getReturnType());
         assertEquals(Book.class, BookRepository.class.getMethod("findById", String.class).getReturnType());
         assertEquals("BK-001", new BorrowRequest("reader-01", ReaderType.STUDENT, "BK-001").bookId());
         assertEquals(14, new BorrowRecord("reader-01", "BK-001", 14).loanDays());

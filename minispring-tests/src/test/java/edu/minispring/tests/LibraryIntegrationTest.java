@@ -73,15 +73,36 @@ class LibraryIntegrationTest {
     }
 
     @Test
-    @DisplayName("L03 已借出的图书拒绝再次借出")
+    @DisplayName("L03 重复借阅被拒绝且原借阅记录、审计和通知不变")
     void rejectsBorrowingAnAlreadyBorrowedBook() {
-        assertBorrowRejected(BookStatus.BORROWED);
+        try (MiniApplicationContext context = LibraryAssembly.createContext(NoticeChannel.EMAIL)) {
+            seedBook(context, BookStatus.AVAILABLE);
+            LibraryOperations operations = context.getBean(LibraryOperations.class);
+            EmailNoticeSender email = context.getBean(EmailNoticeSender.class);
+
+            BorrowRecord first = operations.borrow(STUDENT_REQUEST);
+            assertSuccessfulBorrow(context, STUDENT_REQUEST, first, 14);
+            assertSingleDelivery(email.getDeliveries(), STUDENT_REQUEST, 14);
+
+            assertThrows(BookStateException.class, () -> operations.borrow(TEACHER_REQUEST));
+
+            assertSuccessfulBorrow(context, STUDENT_REQUEST, first, 14);
+            assertSingleDelivery(email.getDeliveries(), STUDENT_REQUEST, 14);
+        }
     }
 
     @Test
     @DisplayName("L04 维修中的图书拒绝借出")
     void rejectsBorrowingABookUnderMaintenance() {
-        assertBorrowRejected(BookStatus.MAINTENANCE);
+        try (MiniApplicationContext context = LibraryAssembly.createContext(NoticeChannel.EMAIL)) {
+            BookRepository books = seedBook(context, BookStatus.MAINTENANCE);
+            LibraryOperations operations = context.getBean(LibraryOperations.class);
+
+            assertThrows(BookStateException.class, () -> operations.borrow(STUDENT_REQUEST));
+
+            assertEquals(BookStatus.MAINTENANCE, books.findById(BOOK_ID).getStatus());
+            assertNoBorrowSideEffects(context);
+        }
     }
 
     @Test
@@ -137,18 +158,6 @@ class LibraryIntegrationTest {
         BookRepository books = context.getBean(BookRepository.class);
         books.save(new Book(BOOK_ID, status));
         return books;
-    }
-
-    private static void assertBorrowRejected(BookStatus originalStatus) {
-        try (MiniApplicationContext context = LibraryAssembly.createContext(NoticeChannel.EMAIL)) {
-            BookRepository books = seedBook(context, originalStatus);
-            LibraryOperations operations = context.getBean(LibraryOperations.class);
-
-            assertThrows(BookStateException.class, () -> operations.borrow(STUDENT_REQUEST));
-
-            assertEquals(originalStatus, books.findById(BOOK_ID).getStatus(), "拒绝借阅后原状态应保留");
-            assertNoBorrowSideEffects(context);
-        }
     }
 
     private static void assertSuccessfulBorrow(MiniApplicationContext context, BorrowRequest request,

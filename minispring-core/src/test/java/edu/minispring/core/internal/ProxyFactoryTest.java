@@ -206,6 +206,57 @@ class ProxyFactoryTest {
     }
 
     @Test
+    @DisplayName("代理识别祖先的业务接口，监控以最具体的实现方法为准")
+    void resolvesMonitoringOnInheritedAndOverriddenMethods() {
+        RecordingTraceSink sink = new RecordingTraceSink();
+        ProxyFactory factory = new ProxyFactory(sink);
+        GreetingOperations inherited = assertInstanceOf(GreetingOperations.class,
+                factory.enhance("inherited", new InheritedMonitoredGreeting()));
+
+        assertEquals("base 小林", inherited.greet("小林"));
+        List<String> trace = List.of("log-enter", "timer-start", "timer-end", "log-exit");
+        assertEquals(trace, sink.events);
+        assertEquals(1, sink.elapsedNanos.size());
+
+        GreetingOperations overridden = assertInstanceOf(GreetingOperations.class,
+                factory.enhance("overridden", new UnannotatedGreetingOverride()));
+        sink.events.clear();
+        sink.elapsedNanos.clear();
+
+        assertEquals("override 小林", overridden.greet("小林"));
+        assertTrue(sink.events.isEmpty(), "未标注的覆写方法不应沿用祖先的监控");
+        assertTrue(sink.elapsedNanos.isEmpty());
+
+        assertEquals("plain", overridden.plain());
+        assertEquals(trace, sink.events, "另一个继承的受监控方法仍应经过代理");
+        assertEquals(1, sink.elapsedNanos.size());
+    }
+
+    static class MonitoredGreetingParent implements GreetingOperations {
+        @Override
+        @Monitored
+        public String greet(String name) {
+            return "base " + name;
+        }
+
+        @Override
+        @Monitored
+        public String plain() {
+            return "plain";
+        }
+    }
+
+    static final class InheritedMonitoredGreeting extends MonitoredGreetingParent {
+    }
+
+    static final class UnannotatedGreetingOverride extends MonitoredGreetingParent {
+        @Override
+        public String greet(String name) {
+            return "override " + name;
+        }
+    }
+
+    @Test
     @DisplayName("无 @Monitored 可达方法时返回原对象，不做无意义包装")
     void returnedOriginalWhenNoMonitoredMethod() {
         RecordingTraceSink sink = new RecordingTraceSink();

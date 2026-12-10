@@ -318,6 +318,75 @@ class DefaultBeanFactoryTest {
         assertEquals(1, ValidLifecycleBean.destroyCount.get());
     }
 
+    @Test
+    @DisplayName("生命周期回调沿用未覆写的公开方法，覆写时仅检查子类注解")
+    void resolvesInheritedAndOverriddenLifecycleCallbacks() {
+        StubBeanDefinitionRegistry registry = new StubBeanDefinitionRegistry()
+                .add("inherited", InheritedLifecycleBean.class, ScopeType.SINGLETON)
+                .add("unannotated", UnannotatedLifecycleOverride.class, ScopeType.SINGLETON)
+                .add("annotated", AnnotatedLifecycleOverride.class, ScopeType.SINGLETON);
+        InheritedLifecycleBean inherited;
+        UnannotatedLifecycleOverride unannotated;
+        AnnotatedLifecycleOverride annotated;
+
+        try (DefaultBeanFactory factory = new DefaultBeanFactory(registry, new RecordingBeanEnhancer())) {
+            inherited = factory.getBean(InheritedLifecycleBean.class);
+            unannotated = factory.getBean(UnannotatedLifecycleOverride.class);
+            annotated = factory.getBean(AnnotatedLifecycleOverride.class);
+
+            assertEquals(List.of("base-init"), inherited.callbacks);
+            assertTrue(unannotated.callbacks.isEmpty());
+            assertEquals(List.of("override-init"), annotated.callbacks);
+        }
+
+        assertEquals(List.of("base-init", "base-destroy"), inherited.callbacks);
+        assertTrue(unannotated.callbacks.isEmpty());
+        assertEquals(List.of("override-init", "override-destroy"), annotated.callbacks);
+    }
+
+    public static class LifecycleParent {
+        final List<String> callbacks = new ArrayList<>();
+
+        @Init
+        public void initialize() {
+            callbacks.add("base-init");
+        }
+
+        @Destroy
+        public void destroy() {
+            callbacks.add("base-destroy");
+        }
+    }
+
+    public static final class InheritedLifecycleBean extends LifecycleParent {
+    }
+
+    public static final class UnannotatedLifecycleOverride extends LifecycleParent {
+        @Override
+        public void initialize() {
+            callbacks.add("unexpected-init");
+        }
+
+        @Override
+        public void destroy() {
+            callbacks.add("unexpected-destroy");
+        }
+    }
+
+    public static final class AnnotatedLifecycleOverride extends LifecycleParent {
+        @Override
+        @Init
+        public void initialize() {
+            callbacks.add("override-init");
+        }
+
+        @Override
+        @Destroy
+        public void destroy() {
+            callbacks.add("override-destroy");
+        }
+    }
+
     private static final class StubBeanDefinitionRegistry extends BeanDefinitionRegistry {
         private final Map<String, BeanDefinition> map = new LinkedHashMap<>();
 
