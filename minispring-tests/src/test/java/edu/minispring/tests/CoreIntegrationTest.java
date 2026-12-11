@@ -1,9 +1,12 @@
 package edu.minispring.tests;
 
 import edu.minispring.core.BeanAccessStats;
+import edu.minispring.core.BeanCreationException;
 import edu.minispring.core.BeanTypeException;
+import edu.minispring.core.Destroy;
 import edu.minispring.core.DuplicateBeanException;
 import edu.minispring.core.MiniApplicationContext;
+import edu.minispring.core.Monitored;
 import edu.minispring.core.NoSuchBeanException;
 import edu.minispring.core.Qualifier;
 import edu.minispring.core.ScopeType;
@@ -197,6 +200,60 @@ public class CoreIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("X05 真实容器拒绝无业务接口的受监控 Bean")
+    void rejectsMonitoredBeanWithoutInterface() {
+        try (MiniApplicationContext context = new MiniApplicationContext()) {
+            context.register("invalidMonitored", NoInterfaceMonitoredBean.class, ScopeType.SINGLETON);
+            context.register("greeting", PlainGreeting.class, ScopeType.SINGLETON);
+            context.start();
+
+            // 通过真实容器入口获取，而非直接调用增强器，验证异常穿透工厂和统计装饰器。
+            BeanCreationException byName = assertThrows(BeanCreationException.class,
+                    () -> context.getBean("invalidMonitored"));
+            assertTrue(byName.getMessage().contains("invalidMonitored"));
+            assertTrue(byName.getMessage().contains(NoInterfaceMonitoredBean.class.getName()));
+
+            // 按类型再次获取仍应失败，不能缓存上一次创建失败的目标。
+            assertThrows(BeanCreationException.class, () -> context.getBean(NoInterfaceMonitoredBean.class));
+            assertEquals("hello", context.getBean(Greeting.class).greet(), "其他 Bean 仍可正常获取");
+        }
+    }
+
+    @Test
+    @DisplayName("X09 两个真实容器的单例隔离，关闭时不销毁 prototype")
+    void isolatesContextsAndDoesNotDestroyPrototype() {
+        DestroyProbe firstSingleton;
+        DestroyProbe secondSingleton;
+        DestroyProbe firstPrototype;
+        DestroyProbe secondPrototype;
+        try (MiniApplicationContext first = new MiniApplicationContext();
+             MiniApplicationContext second = new MiniApplicationContext()) {
+            first.register("shared", DestroyProbe.class, ScopeType.SINGLETON);
+            second.register("shared", DestroyProbe.class, ScopeType.SINGLETON);
+            first.register("prototype", DestroyProbe.class, ScopeType.PROTOTYPE);
+            first.start();
+            second.start();
+
+            firstSingleton = assertInstanceOf(DestroyProbe.class, first.getBean("shared"));
+            secondSingleton = assertInstanceOf(DestroyProbe.class, second.getBean("shared"));
+            assertSame(firstSingleton, first.getBean("shared"), "同一容器复用 singleton");
+            assertSame(secondSingleton, second.getBean("shared"));
+            assertNotSame(firstSingleton, secondSingleton, "不同容器的同名 singleton 必须隔离");
+
+            firstPrototype = assertInstanceOf(DestroyProbe.class, first.getBean("prototype"));
+            secondPrototype = assertInstanceOf(DestroyProbe.class, first.getBean("prototype"));
+            assertNotSame(firstPrototype, secondPrototype);
+            assertNotSame(firstSingleton, firstPrototype);
+        }
+
+        // singleton 是正向对照：证明容器确实执行销毁，而不是所有回调都未运行。
+        assertEquals(1, firstSingleton.destroyCount);
+        assertEquals(1, secondSingleton.destroyCount);
+        assertEquals(0, firstPrototype.destroyCount, "容器不负责销毁 prototype");
+        assertEquals(0, secondPrototype.destroyCount);
+    }
+
     private static void registerServiceAndDependency(MiniApplicationContext context) {
         context.register(DEPENDENCY_NAME, ScanDependency.class, ScopeType.SINGLETON);
         context.register(SERVICE_NAME, ScannedService.class, ScopeType.SINGLETON);
@@ -237,6 +294,22 @@ public class CoreIntegrationTest {
         @Override
         public String greet() {
             return "hello";
+        }
+    }
+
+    public static class NoInterfaceMonitoredBean {
+        @Monitored
+        public String execute() {
+            return "hello";
+        }
+    }
+
+    public static class DestroyProbe {
+        private int destroyCount;
+
+        @Destroy
+        public void destroy() {
+            destroyCount++;
         }
     }
 

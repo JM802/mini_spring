@@ -24,6 +24,10 @@ class ProxyFactoryTest {
         String plain();
     }
 
+    interface SelfCallingOperations extends GreetingOperations {
+        String helper(String name);
+    }
+
     private static final class RecordingTraceSink implements TraceSink {
         private final List<String> events = new ArrayList<>();
         private final List<Long> elapsedNanos = new ArrayList<>();
@@ -83,7 +87,7 @@ class ProxyFactoryTest {
         }
     }
 
-    private static final class SelfCallingGreeting implements GreetingOperations {
+    private static final class SelfCallingGreeting implements SelfCallingOperations {
         private final TraceSink sink;
         private int greetCalls;
         private int helperCalls;
@@ -100,8 +104,11 @@ class ProxyFactoryTest {
             return this.helper(name);
         }
 
+        @Monitored
+        @Override
         public String helper(String name) {
             helperCalls++;
+            sink.record("helper-target");
             return "hi " + name;
         }
 
@@ -178,11 +185,12 @@ class ProxyFactoryTest {
     }
 
     @Test
-    @DisplayName("X10 未标注方法、自调用与 Object 方法不产生拦截事件，连续两次调用各产生完整轨迹")
+    @DisplayName("X10 受监控方法直接调用会增强，自调用不额外增强，未标注与 Object 方法不增强")
     void x10UnmonitoredSelfCallAndObjectMethodsAreNotEnhanced() {
         RecordingTraceSink sink = new RecordingTraceSink();
         SelfCallingGreeting target = new SelfCallingGreeting(sink);
-        GreetingOperations proxy = (GreetingOperations) new ProxyFactory(sink).enhance("selfCalling", target);
+        SelfCallingOperations proxy = assertInstanceOf(SelfCallingOperations.class,
+                new ProxyFactory(sink).enhance("selfCalling", target));
 
         assertEquals("plain", proxy.plain());
         assertTrue(sink.events.isEmpty(), "未标注的接口方法不应产生拦截事件");
@@ -191,18 +199,34 @@ class ProxyFactoryTest {
         proxy.hashCode();
         proxy.equals(proxy);
         assertTrue(sink.events.isEmpty(), "Object 方法不应产生拦截事件");
+        assertTrue(sink.elapsedNanos.isEmpty());
 
+        // 正向对照：helper 本身是可增强的接口方法，外部直接经代理调用应触发完整链。
+        assertEquals("hi 对照", proxy.helper("对照"));
+        assertEquals(1, target.helperCalls);
+        assertEquals(0, target.greetCalls);
+        assertEquals(List.of("log-enter", "timer-start", "helper-target", "timer-end", "log-exit"), sink.events);
+        assertEquals(1, sink.elapsedNanos.size());
+        assertTrue(sink.elapsedNanos.getFirst() >= 0L);
+
+        // 清空观测记录，保留调用次数。greet 内通过 this.helper 自调用时只应经过一层代理。
+        sink.events.clear();
+        sink.elapsedNanos.clear();
         assertEquals("hi 甲", proxy.greet("甲"));
-        assertEquals(1, target.helperCalls, "自调用直接执行目标方法");
+        assertEquals(2, target.helperCalls, "自调用直接执行目标方法");
         assertEquals(1, target.greetCalls);
-        assertEquals(List.of("log-enter", "timer-start", "target", "timer-end", "log-exit"), sink.events);
+        assertEquals(List.of("log-enter", "timer-start", "target", "helper-target", "timer-end", "log-exit"),
+                sink.events);
+        assertEquals(1, sink.elapsedNanos.size(), "自调用不应新增耗时拦截");
 
         assertEquals("hi 乙", proxy.greet("乙"));
         assertEquals(2, target.greetCalls);
+        assertEquals(3, target.helperCalls);
         assertEquals(List.of(
-                "log-enter", "timer-start", "target", "timer-end", "log-exit",
-                "log-enter", "timer-start", "target", "timer-end", "log-exit"), sink.events);
+                "log-enter", "timer-start", "target", "helper-target", "timer-end", "log-exit",
+                "log-enter", "timer-start", "target", "helper-target", "timer-end", "log-exit"), sink.events);
         assertEquals(2, sink.elapsedNanos.size());
+        assertTrue(sink.elapsedNanos.stream().allMatch(nanos -> nanos >= 0L));
     }
 
     @Test
