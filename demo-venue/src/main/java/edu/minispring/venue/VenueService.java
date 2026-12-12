@@ -34,8 +34,8 @@ public class VenueService implements VenueOperations {
             throw new IllegalArgumentException("Leader must not be null or blank");
         }
         String record = activityId + ":" + room;
-        String receipt = "场地已登记:" + record;
         store.save(record);
+        String receipt = "场地已登记:" + record;
         sender.send(leader, receipt);
         return receipt;
     }
