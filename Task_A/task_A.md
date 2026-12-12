@@ -1,41 +1,33 @@
-# Task A 实施与验收指南
+# Task A 实现与测试验收
 
-从 `task_A` 分支的骨架提交 `8eef13a` 开工。本文的 Task A 指成员 A 的容器入口、注册扫描、访问统计和场地装配。组件扫描属于课程选做 B。当前基线只提供共享签名，部分方法仍抛 `UnsupportedOperationException`。共享签名、异常和归属见[接口与规范](../分工和接口文档/接口与规范.md)、[分工](../分工和接口文档/分工.md)、[并行开发说明](../开发说明/并行开发说明.md)和[任务说明](../task.md)。
+A 负责容器入口、Bean 定义注册、组件扫描（选做 B）、访问统计和场地装配。依据[任务要求](../task.md)、[分工](../分工和接口文档/分工.md)和[接口与规范](../分工和接口文档/接口与规范.md)验收。
 
-## 先写测试与验收
+**验收结果**　A 的 12 个单元测试全部通过。合并后，真实工厂、扫描注入和场地代理相关的集成测试也全部通过。2026-12-11 的 JDK 21 全量复测共执行 78 个测试，失败、错误、跳过均为 0，已包含 A 的 12 个测试。
 
-在 JDK 21 下用 JUnit 5 编写测试。A 在 `edu.minispring.core` 同包用 `factoryBuilder` 注入记录型 `ManagedBeanFactory`，让替身持有传入的同一个注册表。替身按预设返回对象或抛出预先构造的异常，并记录两种获取和关闭的调用。每个测试使用独立 Context，通过测试名或 `@DisplayName` 关联用例编号。
+## 测试
 
-| 编号 | A 分支可执行断言 |
+| 测试内容 | 测试结果 |
 | --- | --- |
-| T01 | 注册实现接口的具体类，启动后按名称和接口分别获取，核对替身所收参数与返回引用。 |
-| T12 | 名称和类型获取成功后保存 `(2,2,0)` 快照。再取未注册名称，替身抛预先构造的 `NoSuchBeanException`。断言新快照 `(3,2,1)`、旧快照不变且异常对象相同。 |
-| T13 | 替身在获取服务时调用自身的依赖获取方法，记录一次外部请求和一次内部递归。外部统计为 `(1,1,0)`。真实作用域和代理由 E 验证。 |
-| S01 | 父包扫描发现子包直接注解的具体类。未注解和抽象类不登记。扫描时构造计数为零。通过定义快照核对名称、实现类、作用域和顺序。 |
-| S03 | 原注册冲突与批内冲突分别测试，均抛 `DuplicateBeanException` 且原快照不变。混合冲突中，让无冲突类全限定名排在冲突类之前；批内同名类放在两个子包。 |
-| X01 | 第二次同名注册立即失败，原定义保留。 |
-| X02 | 关闭后获取抛 `ContextStateException`，失败数加一，关闭后仍可读快照。 |
-| X07 | NEW 中两个获取均抛 `ContextStateException`，统计为 `(2,0,2)`，替身无获取调用。启动后 register、scan、start 均抛同类异常，统计不变。启动前后构造计数均为零，首次获取后才增加。 |
-| X11 | 反射核对五个注解均为 `RUNTIME`，`Component` 为 `TYPE`，`Qualifier` 为 `PARAMETER` 且提供 `String value()`，`Init`、`Destroy`、`Monitored` 均为 `METHOD`。其余四个注解无属性。 |
-| X16 | RUNNING 中分别调用 `getBean((String) null)`、`getBean("  ")` 和 `getBean((Class<?>) null)`，各抛 `IllegalArgumentException` 且各计一次失败。扫描 `edu..bad` 抛同类异常。扫描一个没有候选的合法包前后，注册定义和统计快照相等。另检查错误状态优先于参数错误。 |
-
-另用一个关闭时抛出指定异常的替身，断言第一次关闭原样传播异常、容器进入 CLOSED、第二次关闭不再调用工厂、统计快照仍可读。B 的 X06 单独验证真实工厂的逆序销毁和异常汇总。注册表可用直接断言核对按原名查找、类型候选顺序、新旧快照与只读性。
-
-本线签收以 A 的用例全部实际执行通过、共享签名可编译、A 的生产实现无骨架占位为准。跨成员能力在合入后由 E 用真实实现验收。
-
-| E 的用例 | 真实装配验收 |
-| --- | --- |
-| T01、T12–T13 | 按名和按接口获取。验证统计快照、异常、真实递归只计一次，以及代理和两种作用域的引用语义。 |
-| S01 | 扫描后按名称和接口获取，确认构造器依赖已注入。 |
-| S02 | 用两个独立 Context 比较扫描与显式注册，断言同组组件在两边均初始化一次，按接口获取代理，拦截事件顺序一致。 |
-| S03 | 用真实查找确认原名称仍解析到显式注册的类，新候选没有部分注册。另测同批两个子包出现同简单类名，整批拒绝。 |
-| T14、V01–V02 | 以 `A-801`、`教学楼 201`、`小林` 登记。记录为 `A-801:教学楼 201`，返回并发送 `场地已登记:A-801:教学楼 201`，登记和邮件各一次。两次按 `VenueOperations` 获取同一 JDK 代理。轨迹检查 `log-enter`、`timer-start`、`timer-end`、`log-exit` 的顺序，以单条登记和单次邮件验证目标执行次数。 |
-
-B 独立负责场地 V01 单测和通知失败 X14。各项测试以断言和实际报告签收，失败、跳过或未执行均据实记录。
+| T01 按名称和接口获取 Bean | 通过。两次获取返回同一个单例，调用业务方法返回 `hello`。 |
+| T12 两次获取成功后查询未注册的名称 | 通过。原样抛出 `NoSuchBeanException`。总请求数、成功数、失败数从 `(2,2,0)` 变为 `(3,2,1)`，旧快照不变。 |
+| T13 获取服务时递归查找依赖 | 通过。工厂查找两次，外部只计一次成功。加入统计后，单例仍复用，原型每次新建，代理拦截顺序不变。 |
+| S01 扫描父包及子包并获取组件 | 通过。仅登记直接标注的具体组件，按全限定名排序，默认单例。`URLService` 注册为 `uRLService`。扫描和启动时未构造对象，首次获取时完成依赖注入。 |
+| S02 比较扫描与显式注册的效果 | 通过。两种方式均只初始化一次，注入结果、代理行为和拦截顺序一致。 |
+| S03 扫描结果与已有定义重名，或两个子包内的组件重名 | 通过。两种情况均抛出 `DuplicateBeanException`，整批拒绝，原定义仍可获取，其他新组件均未写入。 |
+| X01 显式注册同名 Bean | 通过。第二次注册立即抛出 `DuplicateBeanException`，原定义未被覆盖。 |
+| X02 关闭容器后获取 Bean | 通过。抛出 `ContextStateException`，失败数增加 1，统计快照仍可读取。 |
+| X07 启动前获取 Bean，启动后再次注册、扫描或启动 | 通过。启动前两次获取均失败，统计为 `(2,0,2)`，工厂未收到请求。启动后三种操作均被拒绝，统计不变，首次合法获取才触发构造。 |
+| X11 反射检查五个注解 | 通过。五个注解均在运行时保留。`Component` 用于类型，`Qualifier` 用于参数并提供 `String value()`，`Init`、`Destroy`、`Monitored` 用于方法。 |
+| X16 使用非法参数获取 Bean，扫描非法包名和合法空包 | 通过。名称为 null、名称为空白、类型为 null 各计一次失败。非法包名 `edu..bad` 被拒绝，扫描空包后定义和统计不变。状态错误优先于参数错误。 |
+| 工厂关闭时再次获取 Bean 并抛出异常 | 通过。获取被拒绝，关闭异常原样传出，注册表已清空。再次关闭后工厂关闭次数仍为 1，统计为 `(1,0,1)`。 |
+| 检查注册表精确查名、候选顺序、只读快照和非法定义 | 通过。名称 `" a "` 只能按原串命中。候选保持注册顺序，旧快照不变且不可修改。空白名称、空类型、接口和抽象类均被拒绝，批量注册冲突后原有两项保持不变。 |
+| T14 通过真实容器调用场地登记服务 | 通过。登记和邮件各新增一条记录，监控顺序为 `log-enter → timer-start → elapsed-nanos → timer-end → log-exit`，耗时只上报一次且非负。 |
+| V01 为小林登记活动 `A-801`，场地为 `教学楼 201` | 通过。保存 `A-801:教学楼 201`，登记数为 1。返回 `场地已登记:A-801:教学楼 201`，小林收到一次内容相同的模拟邮件。 |
+| V02 两次按 `VenueOperations` 获取服务并调用 | 通过。两次获取返回同一个 JDK 动态代理，第二次获取后调用仍触发监控。 |
 
 ## 类和职责
 
-| 位置 | A 的工作 |
+| 位置 | A 负责的实现 |
 | --- | --- |
 | `minispring-core/src/main/java/edu/minispring/core` | Context、BeanFactory、统计记录、TraceSink、注解及框架异常声明。 |
 | `core/internal` | BeanDefinition、非 final 的 BeanDefinitionRegistry、ManagedBeanFactory 声明、MetricsBeanFactory 和扫描实现。注册表可供 B 测试子类覆写。 |
@@ -48,7 +40,7 @@ E 维护父 POM、模块 POM、README 和跨模块测试，依赖变动由 E 合
 
 1. 用 `LinkedHashMap<String, BeanDefinition>` 保存不可变定义。`register` 走 `registerAll` 的同一校验路径。将本批定义放在临时有序映射，遍历时验证参数和实现类型，并检查已有名称与批内名称。整批通过后才写入注册表。拒绝接口、抽象类和其他不可实例化类型，具体类的 public 构造器及生命周期约束留给 B 首次创建时检查。名称非空白后保留原字符串。
 2. `findByName` 精确匹配，缺失抛 `NoSuchBeanException`。`findByType` 按 `type.isAssignableFrom(implementation)` 返回所有候选，由 B 判断缺失或歧义。`findByType` 与 `definitions` 返回注册顺序的只读快照，后续注册不改变旧快照。
-3. `scan` 先检查 NEW，再检查包名。用 `SourceVersion.isName(basePackage, SourceVersion.RELEASE_21)` 或等价规则校验 Java 标识符，拒绝空白、空段和关键字。以同一个应用类加载器执行 `getResources(basePackage.replace('.', '/'))` 和 `Class.forName(binaryName, false, loader)`。对 `file:` URL 先转 URI 再转 `Path`，允许路径有空格及中文。用 try-with-resources 关闭 `Files.walk`，以包目录的相对路径构造二进制类名，跳过 `package-info.class` 等元数据。用 `getDeclaredAnnotation(Component.class)` 检查直接注解，排除接口与抽象类等不可实例化类型。构造器数量和回调签名仍由 B 在首次获取时检查。目录读取或候选加载失败应带上包名或类名报错，失败前不提交已扫描定义。
+3. `scan` 先检查 NEW，再检查包名。用 `SourceVersion.isName(basePackage, SourceVersion.RELEASE_21)` 校验 Java 标识符，拒绝空白、空段和关键字。以同一个应用类加载器执行 `getResources(basePackage.replace('.', '/'))` 和 `Class.forName(binaryName, false, loader)`。对 `file:` URL 先转 URI 再转 `Path`，允许路径有空格及中文。用 try-with-resources 关闭 `Files.walk`，以包目录的相对路径构造二进制类名，跳过 `package-info.class` 等元数据。用 `getDeclaredAnnotation(Component.class)` 检查直接注解，排除接口与抽象类等不可实例化类型。构造器数量和回调签名仍由 B 在首次获取时检查。目录读取或候选加载失败应带上包名或类名报错，失败前不提交已扫描定义。
 4. 对跨目录重复发现的同一全限定名先去重，再按全限定名排序，取简单类名首字符小写形成名称，scope 为 singleton，一次 `registerAll`。同简单类名的不同类仍应冲突。零候选成功。JAR、模块路径和自定义类加载器不在范围内。
 5. 使用独立探针记录静态初始化和构造，避免测试提前读取组件静态字段。类字面量本身不触发初始化。夹具应编译至测试 classpath，扫描路径由类加载器解析。
 
@@ -56,7 +48,7 @@ E 维护父 POM、模块 POM、README 和跨模块测试，依赖变动由 E 合
 
 Context 持有同一个注册表和原始 `ManagedBeanFactory`。正式构造使用 `new DefaultBeanFactory(registry, new ProxyFactory(sink))`，测试构造器使用 `factoryBuilder.apply(registry)`。外部获取按 Context → `MetricsBeanFactory` → 私有 `BeanFactory` 委托 → 原始工厂的顺序执行。私有委托先判断 RUNNING，再校验参数，最后调用原始工厂的对应重载。NEW、CLOSED 和非法参数因此也进入失败统计。B 的递归查找留在原始工厂内部。
 
-两个获取重载各只委托一次。可在 `finally` 统一按调用是否成功返回递增一个计数器，让异常沿原调用栈传播。总数由成功数和失败数相加。`getBeanAccessStats` 每次返回不可变记录。注册、扫描、启动、关闭和读取快照均不计数。
+两个获取重载各只委托一次。在 `finally` 统一按调用是否成功返回递增一个计数器，让异常沿原调用栈传播。总数由成功数和失败数相加。`getBeanAccessStats` 每次返回不可变记录。注册、扫描、启动、关闭和读取快照均不计数。
 
 | 状态 | 注册、扫描、启动 | 获取 | 关闭 |
 | --- | --- | --- | --- |
@@ -64,7 +56,7 @@ Context 持有同一个注册表和原始 `ManagedBeanFactory`。正式构造使
 | RUNNING | 抛 `ContextStateException`。 | 校验后交给工厂，按结果计数。 | 先设为 CLOSED，再关闭原始工厂。 |
 | CLOSED | 抛 `ContextStateException`。 | 抛 `ContextStateException`，计一次失败。 | 直接返回。 |
 
-异常消息注明操作与当前状态。原始工厂负责销毁与自身引用清理，执行其 `close()` 后由 Context 在 `finally` 中清空 A 的定义表，即使销毁失败也保持 CLOSED。定义表的清理入口属于 A 的内部实现，可在 `BeanDefinitionRegistry` 增加内部使用的 `clear()`，不列入 B 的依赖契约。统计对象在关闭后仍可读取。
+异常消息注明操作与当前状态。原始工厂负责销毁与自身引用清理，执行其 `close()` 后由 Context 在 `finally` 中清空 A 的定义表，即使销毁失败也保持 CLOSED。定义表的清理入口属于 A 的内部实现，由 `BeanDefinitionRegistry` 提供 `clear()`，不列入 B 的依赖契约。统计对象在关闭后仍可读取。
 
 `TraceSink` 保留事件方法与默认空耗时回调，使 lambda 可用。无参 Context 的默认 sink 必须记录事件和纳秒；注入 sink 便于测试。C 的代理负责计时和事件顺序，A 不在 Context 中重复记录。
 
@@ -81,37 +73,27 @@ Context 持有同一个注册表和原始 `ManagedBeanFactory`。正式构造使
 
 `emailNotice` 与 B 的 `@Qualifier("emailNotice")` 一致。构造器注入和代理在工厂首次获取服务时完成。若注册或启动失败，捕获原异常并关闭已创建的 Context。若关闭抛出另一个异常，将其通过 `addSuppressed` 附到原异常，再原样抛出原异常。装配中直接构造服务会绕过 B 的注入和 C 的代理。
 
-`VenueDemo.main` 使用 try-with-resources 管理 Context。用 `ctx.getBean(VenueOperations.class)` 获取服务，调用 `reserve("A-801", "教学楼 201", "小林")`，输出回执和 `getRegisteredCount()` 的结果。真实装配通过后，演示应输出该回执和登记数 `1`。通知内容、仓储记录、引用身份和代理轨迹以 E 的集成断言验收。
+`VenueDemo.main` 使用 try-with-resources 管理 Context。用 `ctx.getBean(VenueOperations.class)` 获取服务，调用 `reserve("A-801", "教学楼 201", "小林")`，输出回执和 `getRegisteredCount()` 的结果。演示输出该回执和登记数 `1`。通知内容、仓储记录、引用身份和代理轨迹以 E 的集成断言验收。
 
-## 执行和交接
+## 设计模式与验收依据
 
-先落地测试夹具和断言，再实现注册表及 Context 状态、统计与扫描。各部分通过专项测试后实现 `VenueAssembly` 和 `VenueDemo`，通过编译核对与 B、C 的接口，最后交 E 做真实装配验证。
+- **P03 外观**。业务通过 `MiniApplicationContext` 注册、启动、获取和关闭。相比直接操作注册表、工厂和代理工厂，统一入口减少了业务对内部类的依赖，代价是上下文需要协调装配和状态检查。T01、T14 验证入口及真实调用。
+- **P06 装饰器**。`MetricsBeanFactory` 实现 `BeanFactory` 并持有同接口委托。相比直接修改 `DefaultBeanFactory`，统计可以独立维护，代价是增加一层委托并需区分外部请求与递归查找。T12、T13 验证统计、异常及对象引用。
 
-从 PowerShell 进入项目根目录，确认 Maven 实际使用 JDK 21。第一条 Maven 构建命令编译 A 的场地装配及其依赖，第二条仅运行 A 的核心测试。
+## 测试记录与复现
+
+分支阶段使用 Maven 3.9.16、JDK 24.0.2 和 `--release 21`，A 的 12 项单测与 4 项基线测试均通过。临时装配探针确认两个入口均返回 RUNNING 容器，四项单例定义顺序正确，初始快照为 `(0,0,0)`，自定义 TraceSink 按原引用传入，默认实现记录了事件和 17 纳秒的探针值。当时工厂仍为骨架，演示在获取接口时因 `UnsupportedOperationException` 退出，退出码为 1，未执行登记。
+
+合并后 E 使用 Maven 3.9.16 和 Eclipse Adoptium 21.0.13.1 完成全量复测，构建成功，场地演示退出码为 0。上述结果依据[验收记录](../Task_E/acceptance.md)、[构建日志](../Task_E/acceptance.log)和[逐方法测试清单](../Task_E/evidence/test-results.csv)。最终源码压缩包解压复验属于独立交付检查。
+
+在项目根目录使用 JDK 21 执行以下命令。离线模式需要本机已缓存依赖。
 
 ```powershell
-Set-Location -LiteralPath 'F:\software_design\期末作业'
-git branch --show-current
 mvn -version
-mvn -pl demo-venue -am -DskipTests test-compile
-mvn -pl minispring-core '-Dtest=MiniApplicationContextTest,ComponentScannerTest' test
-```
-
-相关实现合入后，E 可先定向运行真实容器与场地集成测试，再跑全量验收。
-
-```powershell
-mvn -pl minispring-tests -am '-Dtest=CoreIntegrationTest,VenueIntegrationTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
-mvn clean verify
-```
-
-定向执行后核对两个集成类都出现在 `minispring-tests/target/surefire-reports` 中。场地运行入口可在真实实现合入并完成编译后从根目录演示。
-
-```powershell
+mvn -o -B -ntp -pl minispring-core '-Dtest=MiniApplicationContextTest,ComponentScannerTest' test
+mvn -o -B -ntp -pl minispring-tests -am '-Dtest=CoreIntegrationTest,VenueIntegrationTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B -ntp clean verify
 java -cp 'demo-venue/target/classes;minispring-core/target/classes' edu.minispring.venue.VenueDemo
 ```
 
-向 B 交付注册表查询和工厂声明，向 C 交付 `TraceSink`，向 E 交付场地入口及 D06 验收证据。每个编号提供 JUnit 类与方法、命令、执行结果和报告路径，记录实际执行、失败、错误和跳过数量。改动共享签名前由文件所有者与调用方确认，再同步受影响的测试。模块 POM、README 和跨模块测试由 E 维护。
-
-A 主笔问题模型、结构模型和模块依赖图，覆盖 D02、D03 中属于 A 的内容。问题模型说明容器解决的重复实例创建与依赖装配工作。结构模型说明两个 demo 各自依赖 core、集成测试依赖三个生产模块，场地仅用 core 公开入口，注册和扫描共用注册表及工厂。Bean 获取计算模型和创建时序由 B 主笔，框架核心图和 AOP 时序由 C 主笔。A 提供状态、统计及装配片段供对接。
-
-P03 外观用 `MiniApplicationContext` 的注册、启动、获取与关闭说明业务入口，证据为 T01、T14。P06 装饰器用 `MetricsBeanFactory.getBean` 说明如何在工厂外统计请求并保留返回值与异常，证据为 T12、T13。两处均写明所解决的问题、具体类和方法、可观察行为、直接替代方案及收益与代价。D05 按实际工作记录个人任务、贡献和体会，并向 E 提供工具使用与人工核对证据。
+各模块的 `target/surefire-reports/` 保存本次运行的 XML。按测试类和方法名核对执行状态，确认没有失败、错误或跳过。
