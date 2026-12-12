@@ -14,6 +14,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ComponentScannerTest {
@@ -51,6 +52,17 @@ class ComponentScannerTest {
         assertEquals(0, Probe.initialized);
         assertEquals(0, Probe.constructed);
         context.close();
+    }
+
+    @Test
+    void scanSkipsComponentWithoutPublicConstructor() {
+        try (var context = new MiniApplicationContext(event -> {})) {
+            context.scan("edu.minispring.core.scanfixture.discovery");
+            context.start();
+
+            assertThrows(NoSuchBeanException.class, () -> context.getBean("privateConstructorComponent"));
+            assertInstanceOf(Child.class, context.getBean("child"));
+        }
     }
 
     @Test

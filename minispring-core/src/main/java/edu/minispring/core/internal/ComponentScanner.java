@@ -54,7 +54,8 @@ public final class ComponentScanner {
             Class<?> type = Class.forName(name, false, loader);
             int modifiers = type.getModifiers();
             if (type.getDeclaredAnnotation(Component.class) != null && !type.isInterface()
-                    && !type.isAnnotation() && !type.isEnum() && !Modifier.isAbstract(modifiers)) {
+                    && !type.isAnnotation() && !type.isEnum() && !Modifier.isAbstract(modifiers)
+                    && type.getConstructors().length > 0) {
                 found.add(new BeanDefinition(beanName(type.getSimpleName()), type, ScopeType.SINGLETON));
             }
         }
