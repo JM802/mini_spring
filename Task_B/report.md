@@ -1,52 +1,56 @@
-# 成员 B：Bean 工厂、生命周期、场地业务及设计模式报告
+# Bean 工厂、生命周期与场地登记
 
-## 1. Bean 获取计算模型
+## 1. Bean 获取的计算模型
 
-本节对应设计文档计算模型要求，刻画 `DefaultBeanFactory` 与 `Scope` 在容器 `RUNNING` 阶段执行 `getBean` 与 `close` 时的输入输出、内部状态、判定规则、不变式及对应的自动化测试依据。
+### 1.1 输入、输出与状态
 
-### 1.1 输入、输出与内部状态
+应用调用 `getBean(String name)` 按名称查找，或用 `getBean(Class<T> type)` 按类型查找。名称必须包含非空白字符，类型参数必须有值。查找成功后，调用方得到原始实例或 JDK 代理。按类型查找时，工厂还要检查返回对象能否赋给请求类型。容器关闭后拒绝新的获取请求。
 
-- **输入**：
-  - 按名称获取：`getBean(String name)`，期望非空且非空白的逻辑 Bean 名称。
-  - 按类型获取：`getBean(Class<T> type)`，期望非空的目标接口或类对象。
-  - 关闭容器：`close()`，无输入参数。
-- **输出**：
-  - 成功时返回满足请求名称或类型兼容性的最终对外对象引用（受监控 Bean 为 JDK 动态代理，未增强 Bean 为原始实例）；失败时抛出对应 `MiniSpringException` 子类或 `IllegalArgumentException`。
-  - `close()` 成功时释放缓存并按逆序清理单例；若有销毁异常则汇总抛出 `BeanDestructionException`。
-- **内部状态**：
-  - `registry: BeanDefinitionRegistry`：保存只读 Bean 定义集合，按名称精确索引、按可赋值关系筛选类型候选。
-  - `singletonScope.cache: Map<String, Object>`：以 Bean 名称为键缓存已成功创建、初始化并增强的单例**最终对外引用**。
-  - `creatingBeans: LinkedHashSet<String>`：按当前递归调用栈顺序记录正在创建中的 Bean 名称，用于检测构造器循环依赖。
-  - `initializedSingletons: List<SingletonInstance>`：按初始化与增强全部完成的顺序记录 `(name, rawTarget, destroyMethod)`，保存单例的**原始目标对象**供关闭销毁。
-  - `closed: boolean`：工厂关闭标记，初始为 `false`，进入 `close()` 后立即置为 `true`。
+[DefaultBeanFactory](../minispring-core/src/main/java/edu/minispring/core/internal/DefaultBeanFactory.java) 分别记录查找、创建和销毁所需的状态。
 
-### 1.2 计算规则与状态转换表
+| 状态 | 内容及用途 |
+| --- | --- |
+| `registry` | 保存 Bean 定义，支持按名称精确查找和按类型筛选候选 |
+| `singletonScope.cache` | 按名称保存可供调用方复用的单例引用，包括已经生成的代理 |
+| `creatingBeans` | 用 `LinkedHashSet` 记录当前递归路径上的名称，保留加入顺序，便于还原循环路径 |
+| `initializedSingletons` | 按创建完成顺序保存名称、原始对象及销毁方法 |
+| `closed` | 初值为 `false`，首次关闭时置为 `true` |
 
-| 规则编号 | 判定条件 | 执行动作与状态变化 | 异常或返回值 |
-| --- | --- | --- | --- |
-| R-B1 | `closed == true` 时调用 `getBean` | 拒绝访问，内部状态不变 | 抛 `ContextStateException` |
-| R-B2 | `name == null \|\| name.isBlank()` 或 `type == null` | 拒绝请求，内部状态不变 | 抛 `IllegalArgumentException` |
-| R-B3 | 按名称查找未命中，或按类型查找候选数为 0 | 终止查找，不触发任何 Bean 构造 | 抛 `NoSuchBeanException` |
-| R-B4 | 按类型查找候选数 `> 1` | 终止查找，消息列出冲突 Bean 名称 | 抛 `AmbiguousBeanException` |
-| R-B5 | 作用域为 `SINGLETON` 且 `cache.containsKey(name)` | 直接命中缓存，不调用 `creator` | 返回 `cache.get(name)` |
-| R-B6 | `creatingBeans.contains(name)` | 按 `creatingBeans` 顺序追加 `name` 生成 `A→B→A` 路径 | 抛 `CircularDependencyException` |
-| R-B7 | 非具体类、public 构造器数量 `!= 1`、或 `@Init`/`@Destroy` 重复/签名非法 | 在调用构造器前直接拦截，构造与回调计数均为 0 | 抛 `BeanCreationException` |
-| R-B8 | 构造参数带 `@Qualifier(qName)` | 空白抛异常；按 `qName` 精确查找并先校验 `paramType.isAssignableFrom(def.implementation())`，递归解析后再验 `paramType.isInstance(resolved)` | 缺失抛 `NoSuchBeanException`；不兼容抛 `BeanTypeException` |
-| R-B9 | 构造参数无 `@Qualifier` | 按参数类型筛选唯一候选并递归 `resolveBean`，再验 `paramType.isInstance(resolved)` | 0 候选抛 `NoSuchBeanException`；多候选抛 `AmbiguousBeanException`；不兼容抛 `BeanTypeException` |
-| R-B10 | 构造、注入、`@Init` 或 `enhance` 成功 | `SINGLETON` 写入 `cache`（对外引用）及 `initializedSingletons`（原目标）；`PROTOTYPE` 不缓存也不进销毁表；`finally` 移出 `creatingBeans` | 返回对外引用 `exposed` |
-| R-B11 | 构造、注入、`@Init` 或 `enhance` 任一步抛异常 | `finally` 移出 `creatingBeans`；不写入 `cache`；不加入 `initializedSingletons` | 构造/`@Init` 失败包装为 `BeanCreationException`，解析及 `MiniSpringException` 原样传播 |
-| R-B12 | 按类型返回前 `!type.isInstance(bean)`（如代理按实现类查询） | 拒绝返回不兼容的代理对象 | 抛 `BeanTypeException` |
-| R-B13 | 调用 `close()` | 若已关闭直接返回；否则先置 `closed = true` 并快照后清空缓存与列表，再逆序对 `rawTarget` 调用 `@Destroy` | 全部尝试销毁；若有异常则汇总抛出 `BeanDestructionException` |
+### 1.2 查找、创建与关闭规则
 
-### 1.3 不变式
+| 规则 | 条件 | 工厂行为与结果 |
+| --- | --- | --- |
+| R-B1 | 工厂已关闭 | 拒绝获取，抛出 `ContextStateException` |
+| R-B2 | 名称为 `null` 或全空白，或类型为 `null` | 抛出 `IllegalArgumentException` |
+| R-B3 | 名称不存在或类型候选数为 0 | 抛出 `NoSuchBeanException`，构造次数为 0 |
+| R-B4 | 按类型查得多个候选 | 抛出 `AmbiguousBeanException`，列出冲突名称 |
+| R-B5 | 单例缓存命中 | 返回已有引用，跳过创建过程 |
+| R-B6 | 当前创建路径已包含该名称 | 抛出 `CircularDependencyException`，报告完整路径，如 `A→B→A` |
+| R-B7 | 类无法实例化、公开构造器数量不等于 1，或生命周期声明非法 | 在构造前抛出 `BeanCreationException` |
+| R-B8 | 构造参数有 `@Qualifier` | 按限定名称解析，检查实现类和最终对象的类型。名称缺失时报 `NoSuchBeanException`，类型错误时报 `BeanTypeException` |
+| R-B9 | 构造参数没有限定名称 | 按类型递归解析唯一候选。缺失、歧义分别按 R-B3、R-B4 处理，结果类型不符时报 `BeanTypeException` |
+| R-B10 | 依赖解析、构造、初始化及增强全部成功 | 返回最终引用。单例另登记原始目标并缓存对外引用，原型每次重新创建 |
+| R-B11 | 创建过程中任一步失败 | 清除当前创建标记，失败对象不进入缓存和销毁列表。构造或初始化异常由 `BeanCreationException` 保留原始原因 |
+| R-B12 | 最终对象无法赋给请求类型 | 抛出 `BeanTypeException`，例如按实现类获取 JDK 代理 |
+| R-B13 | 调用 `close()` | 首次关闭时按逆序清理单例，汇总失败并抛出 `BeanDestructionException`。重复关闭直接返回 |
 
-1. **失败不入缓存与销毁序列**：仅当构造、依赖注入、`@Init` 与 `BeanEnhancer.enhance` 全部成功返回非空对象时，单例才写入 `SingletonScope.cache` 并登记到 `initializedSingletons`。
-2. **创建路径必复位**：无论 `createBean` 正常返回或中途抛出任何异常，`finally` 块均从 `creatingBeans` 移除当前 `name`，保证后续无关或重试请求不受残留标记影响。
-3. **对外代理与销毁原目标分离**：`SingletonScope.cache` 存储经 `enhance` 处理后的最终对外引用，而 `initializedSingletons` 保存实例化得到的 `rawTarget`，确保关闭时 `@Destroy` 作用在真实实现目标而非代理壳上。
-4. **构造前静态拦截**：非具体类、多/零 `public` 构造器及非法或重复的 `@Init`/`@Destroy` 声明必须在 `constructor.newInstance` 之前报错。
-5. **关闭幂等与全量逆序清理**：`close()` 至多执行一次销毁流程；即使中间某个单例销毁抛错，其余已初始化单例仍按初始化完成顺序的逆序完成清理。
+### 1.3 计算不变式与测试依据
 
-### 1.4 核心计算伪代码
+同一容器中，同名的单例在创建成功后始终返回同一引用。创建路径只包含当前还在解析的 Bean，成功返回和异常退出都必须移除本次加入的名称。单例的销毁回调只作用于原始对象，每个回调至多执行一次。
+
+| 规则 | 验收编号 | 可观察结果 |
+| --- | --- | --- |
+| R-B3、R-B4、R-B9 | X03、T05 | 缺失候选时已有对象的构造计数仍为 0，多个候选且缺少限定名时报告歧义 |
+| R-B5、R-B10 | T02、T03、T04 | 单例只初始化一次，原型每次获取都初始化。注入单例的原型随该单例复用 |
+| R-B6 | T07 | 连续两次请求都报告 `A→B→A`，随后可以取得无关 Bean |
+| R-B7 | X04、X13 | 构造器或回调声明非法时构造次数为 0，覆写方法按子类声明判断 |
+| R-B8、R-B12 | T06、T11 | 限定名选中正确依赖，接口注入得到代理，按具体类查找代理时报类型错误 |
+| R-B11 | X08 | 首次构造或初始化失败后，第二次重新创建并成功返回，构造计数为 2 |
+| R-B13 | T08、X06、X09 | 单例逆序销毁，单个回调失败后仍清理其余对象，原型销毁计数为 0 |
+
+[工厂单元测试](../minispring-core/src/test/java/edu/minispring/core/internal/DefaultBeanFactoryTest.java)用计数器和对象引用检查上述规则。[核心集成测试](../minispring-tests/src/test/java/edu/minispring/tests/CoreIntegrationTest.java)从公开入口核对代理类型与容器隔离。
+
+### 1.4 按类型获取 Bean 的伪代码
 
 ```text
 function getBean(type):
@@ -66,14 +70,14 @@ function resolveBean(def):
 function createBean(def):
     if def.name in creatingBeans:
         throw CircularDependencyException(path(creatingBeans, def.name)) // R-B6
-    validateConcreteClassAndSinglePublicCtor(def)          // R-B7
+    ctor = validateConcreteClassAndSinglePublicCtor(def)          // R-B7
     callbacks = inspectLifecycleCallbacks(def.impl)        // R-B7
     creatingBeans.add(def.name)
     try:
         args = [resolveDependency(def.name, p) for p in ctor.parameters] // R-B8, R-B9
         rawTarget = instantiate(ctor, args)
         invokeInit(rawTarget, callbacks.init)
-        exposed = enhancer.enhance(def.name, rawTarget)
+        exposed = requireNonNull(enhancer.enhance(def.name, rawTarget))
         if def.scope == SINGLETON:
             initializedSingletons.add((def.name, rawTarget, callbacks.destroy))
         return exposed                                     // R-B10
@@ -81,172 +85,113 @@ function createBean(def):
         creatingBeans.remove(def.name)                     // R-B11
 ```
 
-### 1.5 计算规则与自动化测试对应关系
+## 2. 构造器注入与生命周期
 
-| 计算规则 / 不变式 | 对应验收编号 | 自动化测试方法与核对断言 |
-| --- | --- | --- |
-| R-B3（缺省候选构造前拒绝） | `X03` | `R03#throwsNoSuchBeanExceptionForUnregisteredTypeWithoutConstructing`：抛 `NoSuchBeanException`，已有 Bean 构造计数保持 `0` |
-| R-B4 / R-B9（多候选歧义） | `T05` | `R03#throwsAmbiguousBeanExceptionWhenMultipleCandidatesWithoutQualifier`：无 `@Qualifier` 时抛 `AmbiguousBeanException` |
-| R-B5 / 不变式 1（单例复用与原型新建） | `T02`、`T03`、`T04` | `R03#singletonReusesSameReferenceAndInitializesOnce`、`R03#prototypeCreatesAndInitializesFreshInstanceEachTime`、`R03#injectsSingletonAndFixesPrototypeInsideSingleton` |
-| R-B6 / 不变式 2（循环依赖与路径复位） | `T07` | `R03#detectsCircularDependencyTwiceAndRecoversForUnrelatedBean`：两次均报 `A→B→A`，随后获取无关 Bean 正常成功 |
-| R-B7 / 不变式 4（构造前校验与继承覆写） | `X04`、`X13` | `R03#rejectsMultiplePublicConstructorsBeforeConstruction`、`R03#validatesLifecycleAnnotationsBeforeConstructionAndExecutesValidPairOnce`、`R03#resolvesInheritedAndOverriddenLifecycleCallbacks` |
-| R-B8 / R-B12（限定选择与代理类型校验） | `T06`、`T11` | `R03#qualifierSelectsTargetOrFailsOnMissingNameOrTypeMismatch`、`R12#injectsMonitoredBeanByInterfaceAndRejectsConcreteTypeLookup` |
-| R-B11 / 不变式 1（失败不缓存可重试） | `X08` | `R03#retriesSingletonCreationAfterConstructorOrInitFailure`：构造或 `@Init` 首次失败后第二次重新构造成功且计数为 `2` |
-| R-B13 / 不变式 3、5（逆序销毁、异常汇总与容器隔离） | `T08`、`X06`、`X09` | `R03#initializesInDependencyOrderAndDestroysRawTargetsInReverseOnce`、`R03#continuesReverseDestructionWhenOneDestroyFailsAndThrowsAggregatedException`、`R03#isolatesSingletonsPerFactoryAndDoesNotDestroyPrototypes`、`R12#isolatesContextsAndDoesNotDestroyPrototype` |
+### 2.1 首次获取与缓存复用
 
----
+应用调用 `MiniApplicationContext.getBean` 时，`MetricsBeanFactory` 将请求交给上下文中的委托对象。通过运行状态和参数检查后，`DefaultBeanFactory` 查询定义，`resolveBean` 按 `ScopeType` 选择作用域并调用 `scope.get(name, creator)`。无论查找成功还是抛出异常，外层都记录一次结果。
 
-## 2. 构造器注入与生命周期执行过程
+第一次获取单例时，`SingletonScope` 调用 `creator.get()` 创建对象，并缓存返回的引用。后续请求直接读取缓存。构造器参数的递归查找由工厂内部完成，因此增加一个依赖也不会增加外部请求数（T13）。
 
-以下对照 [DefaultBeanFactory.java](../minispring-core/src/main/java/edu/minispring/core/internal/DefaultBeanFactory.java) 追踪四类执行路径中由工厂负责的核心链路：
+### 2.2 递归注入与循环检测
 
-### 2.1 首次外部查找到缓存复用（路径 ① 工厂侧）
+假设 A 的构造器需要 B，B 又需要 A。工厂依次把 A、B 加入创建路径，再次遇到 A 时，`buildCircularPath` 将重复名称追加到路径末尾，得到 `A→B→A`。异常沿调用栈返回时，各层在 `finally` 中移除自己加入的名称。T07 连续发起两次请求，检验第二次能否还原同一条完整路径。
 
-1. 外部调用 `MiniApplicationContext.getBean(...)` 经过 `MetricsBeanFactory` 计入一次外部请求，完成 `RUNNING` 状态与参数校验后进入 `DefaultBeanFactory.getBean`（[MiniApplicationContext.java](../minispring-core/src/main/java/edu/minispring/core/MiniApplicationContext.java#L42-L59)）。
-2. `DefaultBeanFactory` 向 `BeanDefinitionRegistry` 查找定义：按名称调用 `findByName`，按类型调用 `findByType` 并核对候选唯一性。
-3. 进入 `resolveBean(definition)`，根据 `ScopeType` 分派给 `SingletonScope` 或 `PrototypeScope`。
-4. 对于 `SINGLETON`，`SingletonScope.get` 检查 `cache.containsKey(name)`：首次未命中时执行 `creator.get()`（即 `createBean`），完成后写入 `cache` 并返回对外引用；后续再次查询同名单例直接从 `cache.get(name)` 返回同一引用（`T02`、`V02`）。
-5. 工厂内部递归解析依赖直接调用 `resolveBean`，不经过 `MiniApplicationContext` 与 `MetricsBeanFactory`，确保一次外部获取只增加一次请求统计（`T13`）。
+对于没有循环的依赖，工厂先检查类能否实例化、是否恰有一个公开构造器、生命周期方法声明是否合法，再逐个解析参数。有 `@Qualifier` 时先检查限定名与实现类型，缺少限定名时按参数类型查找。取得依赖后还要检查运行时类型，因为 JDK 代理可以实现业务接口，却无法赋给具体实现类。
 
-### 2.2 唯一构造器解析、递归注入与循环退出（路径 ②）
+参数就绪后，工厂通过反射调用构造器。构造器或初始化方法抛出的异常会由反射包装，工厂取出原始异常作为 `BeanCreationException` 的原因。依赖缺失、类型不符和循环依赖各自保留对应的异常类型。
 
-1. `createBean` 先检测 `creatingBeans.contains(name)`。若命中说明存在环路，立即调用 `buildCircularPath(name)` 以无空格 `→` 串联当前创建链与重复节点（如 `A→B→A`）并抛出 `CircularDependencyException`（`T07`）。
-2. 在构造之前依次执行静态元数据检查：`validateConcreteClass` 排除接口、抽象类等非具体类型；`findUniquePublicConstructor` 通过 `impl.getConstructors()` 确认恰好存在 1 个 `public` 构造器（`X04`）；`inspectLifecycleCallbacks` 校验生命周期注解。
-3. 将 `name` 压入 `creatingBeans` 后进入 `try ... finally` 块，逐个解析构造器参数：
-   - 存在 `@Qualifier` 时，校验注解值非空白后调用 `registry.findByName(qualifiedName)`，先检查参数类型与注册实现类的可赋值关系，再递归调用 `resolveBean(targetDef)`，返回后再次检查 `paramType.isInstance(resolved)`，防止增强后的代理对象按实现类注入（`T06`）。
-   - 无 `@Qualifier` 时，按参数类型从 `findByType` 取唯一候选并递归 `resolveBean`，同样执行运行时类型兼容校验（`T05`）。
-4. 全部参数就绪后反射调用构造器生成原始实例 `rawTarget`。若构造器或 `@Init` 回调内部抛出受检或运行时异常，`InvocationTargetException` 会被解包并包装为 `BeanCreationException`（保留原始 `cause`），参数解析阶段抛出的各类 `MiniSpringException` 则直接穿透；无论正常或异常退出，`finally` 均将 `name` 从 `creatingBeans` 移除，且不写缓存、不入销毁序列（`X08`）。
+### 2.3 初始化、增强与销毁
 
-### 2.3 生命周期回调检查、代理与逆序销毁（路径 ③ 衔接与路径 ④）
+`inspectLifecycleCallbacks` 从实现类逐级检查父类，直到 `Object`。工厂检查实现类自身声明的全部方法和父类的公开方法，按方法名和参数类型识别覆写。子类覆写后，以子类方法上的注解为准。每类回调至多有一个有效方法，且必须是公开、非静态、无参、返回 `void` 的实例方法（X13）。
 
-1. **继承链回调校验规则**：`inspectLifecycleCallbacks` 从实现类 `impl` 沿 `getSuperclass()` 向上遍历至 `Object.class`（不含）。对具体类自身检查全部声明方法（从而捕获 `private`、`static` 等非法标注），对父类仅检查 `public` 方法，并通过 `MethodSignature(name, parameterTypes)` 跳过已被子类覆写的实例方法。覆写后的方法以子类自身是否标注 `@Init`/`@Destroy` 为准；最终全类至多允许 1 个 `@Init` 和 1 个 `@Destroy`，且须满足 `public`、非 `static`、无参、`void` 返回（`X13` 与 `DefaultBeanFactoryTest#resolvesInheritedAndOverriddenLifecycleCallbacks`）。
-2. **初始化与增强顺序**：实例化完成后先对 `rawTarget` 执行一次 `@Init`，再交由 `BeanEnhancer.enhance(name, rawTarget)`（即 `ProxyFactory`）生成代理或保留原对象；全部成功后若是 `SINGLETON` 才将 `(name, rawTarget, destroyMethod)` 记入 `initializedSingletons`。
-3. **关闭与逆序销毁**：调用 `close()` 时，若 `closed` 为 `true` 直接返回（幂等）；否则先置 `closed = true`，复制 `initializedSingletons` 快照并立即清空 `initializedSingletons`、`singletonScope`、`prototypeScope`、`creatingBeans`，随后按索引逆序对每个单例的 `rawTarget` 调用 `@Destroy`（`T08`）。单次销毁异常仅记录类名与解包后的异常，不中断其余单例清理，循环结束后汇总抛出 `BeanDestructionException`（首异常为 `cause`，其余通过 `addSuppressed` 附加，`X06`）。容器不跟踪也不自动销毁 `PROTOTYPE` 实例（`X09`）。
+构造完成后，工厂在原始目标上执行 `@Init`，再调用 `BeanEnhancer.enhance`。增强成功后，工厂为单例登记原始目标和销毁方法，作用域缓存最终返回的引用。若依赖先于服务完成初始化，关闭时便先销毁服务，再销毁它依赖的对象。
 
----
+首次调用 `close()` 时，工厂设置关闭标志，复制销毁列表，清空列表、作用域缓存和创建路径，随后按快照的逆序调用 `@Destroy`。某个回调失败时，工厂继续清理其余单例，最后将首个异常作为 `BeanDestructionException` 的原因，其余异常通过 `addSuppressed` 附加。重复关闭不会再次执行回调。原型实例由调用方管理（T08、X06、X09）。
 
-## 3. 图 3：Bean 创建与注入时序图
+## 3. Bean 创建与注入时序
 
 ![图 3 Bean 创建与注入时序图](figures/Bean创建与注入时序图.png)
 
-**图 3　Bean 创建与注入时序图**（可编辑矢量源文件：[Bean创建与注入时序图.svg](figures/Bean创建与注入时序图.svg)）
+**图 3　Bean 创建与注入时序图**
 
-图 3 以场地业务的核心服务 `VenueService`（构造器依赖 `VenueStore` 与 `@Qualifier("emailNotice") NoticeSender`）为例，完整展示容器从配置到复用与异常边界的运行时序：
+`VenueAssembly` 注册 `venueStore`、`campusNotice`、`emailNotice` 和 `venueService` 四个单例。图 3 只追踪本次登记涉及的依赖。调用 `start()` 后，容器进入 `RUNNING` 状态，首次请求 `VenueOperations` 时才开始创建服务。
 
-1. **阶段 1（定义注册与启动）**：`VenueAssembly` 在 `NEW` 状态向 `MiniApplicationContext` 注册 `venueStore`、`emailNotice`、`venueService` 三个单例定义，存入 `BeanDefinitionRegistry`；调用 `start()` 切换至 `RUNNING` 状态，此阶段不实例化任何 Bean。
-2. **阶段 2（首次外部查找与前置校验）**：调用方请求 `getBean(VenueOperations.class)`，经 `MetricsBeanFactory` 计入 1 次外部请求后委托 `DefaultBeanFactory`；工厂从注册表查得唯一候选 `venueService`，向 `SingletonScope.get` 请求缓存；未命中后进入 `createBean`，先完成 `creatingBeans` 环路检查、唯一构造器检查与生命周期回调校验，再将 `"venueService"` 记入 `creatingBeans`。
-3. **阶段 3（递归装配依赖）**：工厂依次按类型解析 `VenueStore`、按 `@Qualifier("emailNotice")` 解析 `EmailNoticeSender`；内部递归直接走工厂和 `SingletonScope`，不经过统计装饰器；两个无 `@Monitored` 方法的依赖经 `ProxyFactory.enhance` 后返回原对象，分别完成缓存写入与销毁登记。
-4. **阶段 4（目标构造、初始化、代理与缓存）**：反射调用 `new VenueService(venueStore, emailNotice)` 生成 `rawTarget`，若有 `@Init` 则执行一次，随后由 `ProxyFactory.enhance` 识别 `@Monitored reserve` 生成 JDK 动态代理；工厂将 `(venueService, rawTarget, destroyMethod)` 记入 `initializedSingletons` 并在 `finally` 中移除 `creatingBeans` 标记，向 `SingletonScope` 写入最终代理引用，最终校验 `VenueOperations.isInstance(proxy)` 后返回给调用方。
-5. **阶段 5（二次获取命中缓存）**：再次调用 `getBean(VenueOperations.class)` 时，外部统计加 1，而 `SingletonScope.get` 直接命中缓存返回同一代理引用，不再触发构造、初始化或代理创建（对应 `V02`）。
+`VenueService` 的第一个构造参数按类型匹配 `VenueStore`。第二个参数有两个候选，`@Qualifier("emailNotice")` 指定 `EmailNoticeSender`，因此这条路径无需创建 `campusNotice`。工厂将两个依赖传给服务构造器，完成初始化检查后为 `reserve` 生成接口代理。第二次查找使外部请求数再增加 1，返回的仍是第一次缓存的代理（V02）。
 
----
+## 4. 场地登记
 
-## 4. 场地登记业务实现与 V01 / X14 验收证据
+### 4.1 接口与协作对象
 
-### 4.1 业务需求与组件协作
-
-`demo-venue` 模块通过内存仓储与模拟通知实现场地登记用例，各核心类位于 `edu.minispring.venue` 包下：
-
-| 组件 | 源码文件 | 核心职责与行为契约 |
+| 组件 | 源码文件 | 职责 |
 | --- | --- | --- |
 | `VenueOperations` | [VenueOperations.java](../demo-venue/src/main/java/edu/minispring/venue/VenueOperations.java) | 公开业务接口，声明 `reserve(activityId, room, leader)` 与 `getRegisteredCount()` |
-| `VenueService` | [VenueService.java](../demo-venue/src/main/java/edu/minispring/venue/VenueService.java) | 业务实现类；构造器接收 `VenueStore` 与 `@Qualifier("emailNotice") NoticeSender`；`reserve` 标注 `@Monitored` |
-| `VenueStore` | [VenueStore.java](../demo-venue/src/main/java/edu/minispring/venue/VenueStore.java) | 内存登记仓储；`save` 校验非空白后按序追加记录；`findAll` 返回 `List.copyOf` 只读快照 |
+| `VenueService` | [VenueService.java](../demo-venue/src/main/java/edu/minispring/venue/VenueService.java) | 业务实现类。构造器接收 `VenueStore` 与 `@Qualifier("emailNotice") NoticeSender`。`reserve` 标注 `@Monitored` |
+| `VenueStore` | [VenueStore.java](../demo-venue/src/main/java/edu/minispring/venue/VenueStore.java) | 内存登记仓储。`save` 校验非空白后按序追加记录。`findAll` 返回 `List.copyOf` 只读快照 |
 | `NoticeSender` / `Delivery` | [NoticeSender.java](../demo-venue/src/main/java/edu/minispring/venue/NoticeSender.java)、[Delivery.java](../demo-venue/src/main/java/edu/minispring/venue/Delivery.java) | 场地通知接口与发送记录值对象 `Delivery(recipient, message)` |
-| `EmailNoticeSender` / `CampusNoticeSender` | [EmailNoticeSender.java](../demo-venue/src/main/java/edu/minispring/venue/EmailNoticeSender.java)、[CampusNoticeSender.java](../demo-venue/src/main/java/edu/minispring/venue/CampusNoticeSender.java) | 两个 `NoticeSender` 实现；均校验参数非 `null` 且非空白，按序记录发送历史并提供 `getDeliveries()` 只读快照 |
+| `EmailNoticeSender` / `CampusNoticeSender` | [EmailNoticeSender.java](../demo-venue/src/main/java/edu/minispring/venue/EmailNoticeSender.java)、[CampusNoticeSender.java](../demo-venue/src/main/java/edu/minispring/venue/CampusNoticeSender.java) | 两个 `NoticeSender` 实现。均校验参数非 `null` 且非空白，按序记录发送历史并提供 `getDeliveries()` 只读快照 |
 
-### 4.2 `reserve` 执行顺序与失败语义
+### 4.2 登记顺序与通知失败
 
-`VenueService.reserve(activityId, room, leader)`（[VenueService.java](../demo-venue/src/main/java/edu/minispring/venue/VenueService.java#L26-L41)）严格按照任务书 §6.1 执行：
+[VenueService.reserve](../demo-venue/src/main/java/edu/minispring/venue/VenueService.java) 接收活动编号、场地和负责人。任一参数为 `null` 或全空白时，方法抛出 `IllegalArgumentException`。通过检查的字符串保留原值。
 
-1. **参数校验**：`activityId`、`room`、`leader` 任一为 `null` 或 `isBlank()` 时立即抛出 `IllegalArgumentException`，非空白字符串保留原值使用（不做 `trim`）。
-2. **保存记录**：拼接 `record = activityId + ":" + room`，先调用 `store.save(record)` 将记录写入仓储。
-3. **生成回执并同步通知**：再生成 `receipt = "场地已登记:" + record`，调用 `sender.send(leader, receipt)` 向负责人发送相同内容通知，最后返回 `receipt`。
-4. **异常保留语义**：方法不捕获 `sender.send` 抛出的异常；通知失败时，仓储中已保存的登记记录保持不变，原异常对象直接传播给调用方，本次调用不返回回执。
+服务先把 `活动编号:场地名称` 写入仓储，再生成 `场地已登记:活动编号:场地名称`，将同一份回执发给负责人并返回给调用方。通知失败时，调用方收到原异常，登记记录仍可查询。
 
-### 4.3 场地验收证据（V01、V02、T14、X14）
+### 4.3 验收结果
 
-| 验收编号 | 测试位置 | 输入条件与关键断言 | JUnit 执行结果 |
-| --- | --- | --- | --- |
-| `V01`（单测） | `R05#reservesVenueAndSendsNoticeWithReadOnlySnapshots`（[VenueServiceTest.java](../demo-venue/src/test/java/edu/minispring/venue/VenueServiceTest.java#L16-L41)） | 传入 `("A-801", "教学楼 201", "小林")`，分别以通知替身与真实 `EmailNoticeSender` 校验回执 `场地已登记:A-801:教学楼 201`、`store.findAll()` 仅含 `A-801:教学楼 201`、`getRegisteredCount() == 1`、`getDeliveries()` 含 `Delivery("小林", "场地已登记:A-801:教学楼 201")` 且均返回不可变快照 | PASS（0.015 s） |
-| `X14`（单测） | `R05#preservesSavedRecordAndPropagatesExactExceptionWhenNoticeFails`（[VenueServiceTest.java](../demo-venue/src/test/java/edu/minispring/venue/VenueServiceTest.java#L45-L60)） | 通知替身在 `send` 中读取 `store.findAll()` 确认记录已保存，随后抛出预设 `IllegalStateException`；断言 `reserve` 抛出的异常与预设实例 `assertSame`、计数从 `0` 变为 `1`、通知仅尝试 `1` 次 | PASS（0.035 s） |
-| `T14` / `V01`（集成） | `R13#reservesVenueAndSendsEmailThroughTheContainer`（[VenueIntegrationTest.java](../minispring-tests/src/test/java/edu/minispring/tests/VenueIntegrationTest.java#L28-L53)） | 通过真实 `VenueAssembly.createContext(trace)` 获取 `VenueOperations` 代理完成登记，核对记录、回执、邮件及监控轨迹 `log-enter → timer-start → elapsed-nanos → timer-end → log-exit`（耗时上报 1 次且非负） | PASS（0.009 s） |
-| `V02`（集成） | `R13#returnsTheSameMonitoredSingletonProxy`（[VenueIntegrationTest.java](../minispring-tests/src/test/java/edu/minispring/tests/VenueIntegrationTest.java#L57-L70)） | 两次调用 `context.getBean(VenueOperations.class)` 断言 `assertSame` 且 `Proxy.isProxyClass` 为 `true`，再次调用 `reserve` 验证缓存代理仍完整触发拦截链 | PASS（0.001 s） |
+| 编号 | 测试入口 | 验证结果 |
+| --- | --- | --- |
+| V01 | [VenueServiceTest](../demo-venue/src/test/java/edu/minispring/venue/VenueServiceTest.java) | 小林登记活动 A-801，仓储新增一条 `A-801:教学楼 201`，邮件正文与返回的回执一致。仓储与邮件记录的快照均不可修改 |
+| X14 | `VenueServiceTest` | 通知替身在读取记录后抛出预设异常。服务只尝试发送一次，调用方收到原异常，登记数仍为 1 |
+| T14、V01 | [VenueIntegrationTest](../minispring-tests/src/test/java/edu/minispring/tests/VenueIntegrationTest.java) | 通过容器取得服务，检查回执、记录、收件人及拦截顺序。代理只上报一次耗时，数值非负 |
+| V02 | `VenueIntegrationTest` | 两次获取返回同一个 JDK 代理，再次登记仍触发完整的拦截链 |
 
----
+X14 的通知替身在 `send` 内查询仓储，能直接验证发送前记录已保存。回执字符串的生成时机则通过检查 `store.save(record)` 与字符串拼接语句的先后顺序确定。
 
-## 5. 框架层设计决策及取舍
+## 5. 框架设计决策
 
-### 5.1 决策一：分离存储“原始目标”与“对外缓存引用”，并在 `SingletonScope` 显式规避 `Map.computeIfAbsent`
+### 5.1 单例的对外引用与销毁对象
 
-- **面临的问题**：一方面，经 `ProxyFactory` 增强后的单例对外是一个 JDK 动态代理对象，它不持有实现类上标注的 `@Destroy` 方法语义，而 `close()` 需要对原始实现目标调用 `@Destroy`；另一方面，若在 `SingletonScope.get` 中直接写 `cache.computeIfAbsent(name, k -> creator.get())`，当创建单例 `A` 的 `creator` 内部递归创建单例 `B` 并向同一个 `LinkedHashMap` 写入 `B` 时，Java 9+ 的 `HashMap.computeIfAbsent` 会检测到结构并发修改并抛出 `ConcurrentModificationException`。
-- **采用方案**：`SingletonScope.cache` 仅在外部创建、初始化与增强全部成功后通过显式 `containsKey` → `creator.get()` → `put` 缓存**最终对外引用**；`DefaultBeanFactory` 则独立维护 `initializedSingletons` 列表保存 `(name, rawTarget, destroyMethod)`。
-- **放弃的替代方案**：① 让 `Scope` 接口同时承担销毁职责并缓存原始目标与代理的二元组；② 在 `SingletonScope` 直接使用 `computeIfAbsent`。方案 ① 会使原本只负责“获取与复用”的 `Scope` 策略耦合生命周期与代理细节；方案 ② 在递归依赖装配下会直接崩溃。
-- **收益与代价**：`Scope` 接口保持精简单一，递归创建单例稳定可靠，且失败实例天然不会进入缓存；代价是 `DefaultBeanFactory` 需额外维护 `initializedSingletons` 列表并在 `close()` 时同步清空两个结构。
+应用通过业务接口拿到代理，而 `@Destroy` 可能只声明在实现类上。若只保存代理，关闭时便很难定位原始对象的回调。为此，`SingletonScope` 按名称缓存对外引用，`DefaultBeanFactory` 按初始化顺序另存原始对象。这需要在关闭时清理两处数据，但作用域实现只需处理对象的创建和复用。
 
-### 5.2 决策二：构造前完成全部元数据校验，构造器循环依赖直接失败而非提前暴露
+创建服务时，递归解析依赖可能向同一个 `LinkedHashMap` 写入其他单例。在 `computeIfAbsent` 的映射函数内修改这张表可能触发 `ConcurrentModificationException`。因此，`SingletonScope.get` 先查缓存，未命中时在映射函数之外完成创建，成功后再写入缓存。
 
-- **面临的问题**：当 Bean 声明了多个 `public` 构造器、或 `@Init`/`@Destroy` 签名不合规时，如果延迟到实例化之后才检查，构造器已经执行过（破坏 `X04`、`X13` 构造计数为零的要求）。同时，对于 `A(B)` 与 `B(A)` 的构造器循环依赖，是否需要像部分框架那样引入半成品缓存尝试解决？
-- **采用方案**：在 `createBean` 调用 `constructor.newInstance` 之前，一次性完成循环检查、具体类检查、唯一 `public` 构造器检查以及沿继承链覆写规则的 `@Init`/`@Destroy` 校验；对于构造器循环依赖，直接构造完整路径字符串并抛出 `CircularDependencyException`，不引入提前暴露缓存。
-- **放弃的替代方案**：在实例化时边创建边校验，或尝试通过延迟代理打破构造器循环。前者会导致非法 Bean 触发多余构造副作用；后者在构造器参数阶段无法绕开“必须先拿到参数实例才能调用构造器”的 Java 语言限制，还会大幅增加状态复杂度。
-- **收益与代价**：错误发现时机确定、失败后无脏对象或残留构造计数，且在 `finally` 复位 `creatingBeans` 后容器立即可恢复服务后续无关 Bean；代价是不支持构造器互相依赖的自动破解，业务与测试组件需保持无环构造依赖。
+### 5.2 构造前校验与循环处理
 
----
+如果等到实例化后才检查回调签名，非法 Bean 的构造器可能已经产生副作用。工厂把构造器和回调校验放到实例化之前，X04 和 X13 据此检查构造次数是否为 0。对于构造器循环依赖，项目选择直接报告路径。引入延迟代理还需要处理代理类型和目标就绪时机，当前实现要求应用消除构造器依赖环。
 
-## 6. 设计模式说明与概念辨析
+## 6. 设计模式
 
-### 6.1 P01 工厂思想
+### P01 工厂思想
 
-- **解决的问题**：应用入口和业务服务不应在各处硬编码 `new` 协作对象，也不应自行处理递归依赖、反射构造及异常封装；容器需要在不写死任何 `demo-venue` 或 `demo-library` 业务类型的情况下，根据 `BeanDefinition` 统一创建未知具体类。
-- **关键类与方法**：
-  - [DefaultBeanFactory.java](../minispring-core/src/main/java/edu/minispring/core/internal/DefaultBeanFactory.java)：`getBean(String)`、`getBean(Class<T>)`、`resolveBean(BeanDefinition)`、`createBean(BeanDefinition)`、`resolveDependency(String, Parameter)`、`instantiate(...)`；
-  - [BeanDefinition.java](../minispring-core/src/main/java/edu/minispring/core/internal/BeanDefinition.java)。
-- **一次可观察的运行过程**：在 `DefaultBeanFactoryTest`（`T04`）和 `CoreIntegrationTest`（`T01`、`T13`）中，测试类将工厂完全未静态导入的独立测试类（如 `SingletonConsumer`、`PlainGreeting`）注册为 `BeanDefinition`。调用 `factory.getBean(SingletonConsumer.class)` 时，工厂读取其唯一 `public` 构造器，递归查找并构造依赖 `TrackedSingleton`，反射注入参数并完成初始化后返回可用实例。
-- **直接替代方案**：由 `VenueAssembly` 或业务服务直接 `new VenueService(new VenueStore(), new EmailNoticeSender())` 手工装配。
-- **收益与代价**：核心模块与业务模块完全解耦，新业务类型只需注册定义即可复用全部注入与生命周期机制；代价是引入反射实例化、`InvocationTargetException` 解包及依赖查找异常，同时将错误检查从编译期推迟到运行期。本处采用通用反射工厂统一创建注册类，不将其硬称为针对单一产品族的 GoF 工厂方法模式。
-- **关联测试编号**：`T01`、`T04`、`T05`–`T07`、`X03`、`X04`。
+手工装配场地服务时，入口需要依次创建仓储、通知组件和服务。`DefaultBeanFactory.createBean` 根据 `BeanDefinition` 确定实现类，交给 `resolveDependency` 解析构造参数，再由 `instantiate` 创建实例。T01 和 T04 用独立测试类验证了这条路径，T05–T07 检查候选歧义、限定名和循环依赖。
 
-### 6.2 P02 作用域策略
+工厂可以处理新注册的类型，核心模块无需导入业务类。相应地，依赖缺失和反射调用错误要到运行时才能发现。这里采用的是通用反射工厂，创建逻辑集中在同一实现中。
 
-- **解决的问题**：不同 Bean 在容器内的复用策略不同（如共享仓储 `VenueStore` 需要单例，每次获取新建对象的服务需要原型），工厂主流程需要屏蔽“查缓存复用”与“每次重建”的分支差异。
-- **关键类与方法**：
-  - [Scope.java](../minispring-core/src/main/java/edu/minispring/core/internal/Scope.java)：`get(String name, Supplier<Object> creator)`、`clear()`；
-  - [SingletonScope.java](../minispring-core/src/main/java/edu/minispring/core/internal/SingletonScope.java)、[PrototypeScope.java](../minispring-core/src/main/java/edu/minispring/core/internal/PrototypeScope.java)；
-  - `DefaultBeanFactory.resolveBean(BeanDefinition)`。
-- **一次可观察的运行过程**：`DefaultBeanFactory.resolveBean` 根据 `definition.scope()` 选择 `singletonScope` 或 `prototypeScope`，统一调用 `scope.get(name, () -> createBean(definition))`。在 `T02` 中连续获取两次 `SINGLETON` 时，`SingletonScope` 仅回调一次 `creator` 并缓存对外引用，两次 `assertSame` 为真；在 `T03` 中连续获取两次 `PROTOTYPE` 时，`PrototypeScope` 每次直接执行 `creator`，返回不同对象且各自初始化一次。
-- **直接替代方案**：在 `DefaultBeanFactory.resolveBean` 内部直接用 `if (scope == SINGLETON)` 分支内联管理 `Map` 缓存与原型创建。
-- **收益与代价**：将缓存读写、空值保护与清理语义收敛到独立策略类，职责清晰且便于隔离测试；代价是增加了 `Scope` 接口与两个策略对象，若未来新增第三种作用域仍需扩展 `ScopeType` 枚举并调整 `resolveBean` 的分派点。
-- **关联测试编号**：`T02`、`T03`、`T04`、`X09`。
+### P02 作用域策略
 
-### 6.3 Bean 作用域与 GoF Singleton / Prototype 的区别
+`DefaultBeanFactory.resolveBean` 把创建操作交给 `Scope.get`。`SingletonScope` 只在缓存未命中时调用创建函数，`PrototypeScope` 每次都调用。T02、T03 分别比较返回引用与初始化次数。T04 还检查了单例持有的原型依赖，后续调用沿用构造时注入的那一个实例。
 
-1. **单例作用域 vs GoF Singleton**：GoF 单例模式通过私有构造器和全局静态访问点保证**整个 JVM 类加载器范围内该类只有一个实例**，调用方通常直接依赖具体静态入口。MiniSpring 的 `SINGLETON` 作用域是以**容器实例 + 注册 Bean 名称**为范围，同一 `DefaultBeanFactory` 内同名 Bean 返回同一最终引用，但两个独立容器获取同名单例会得到两个互相隔离的不同实例（`X09`），同一实现类也可以不同名称注册为多个独立单例或供多份配置复用。
-2. **原型作用域 vs GoF Prototype**：GoF 原型模式通过已有对象的 `clone()` 方法复制自身来避免重复高代价初始化；而 MiniSpring 的 `PROTOTYPE` 作用域由 `PrototypeScope` 在每次请求时通过 `creator` 重新走完构造器注入、依赖解析、初始化回调与代理增强流程（`T03`），不依赖对象拷贝机制，也不会被容器缓存或自动销毁（`X09`）。
+若把缓存分支直接写入工厂，工厂就要同时维护两种复用规则。独立的作用域类便于分别测试，但增加一种作用域时仍需扩展 `ScopeType` 并调整工厂的选择逻辑。
 
----
+### Bean 作用域与 GoF 模式
 
-## 7. 特别复核：CoreIntegrationTest 中 X09 集成测试复核结论
+GoF Singleton 由类自身限制实例的创建。MiniSpring 将单例范围限定在容器和注册名称内，同一个类可以按不同名称注册，在不同容器中也能各自创建。GoF Prototype 通过复制已有对象得到新对象。MiniSpring 的原型作用域每次都重新解析依赖、调用构造器并执行初始化。
 
-依据项目组统稿要求，本人对照当前 `master` 分支的 [CoreIntegrationTest.java](../minispring-tests/src/test/java/edu/minispring/tests/CoreIntegrationTest.java#L223-L255) 与 [DefaultBeanFactoryTest.java](../minispring-core/src/test/java/edu/minispring/core/internal/DefaultBeanFactoryTest.java#L264-L283) 对 **X09 集成测试**进行了逐项核查：
+## 7. X09 容器隔离复核
 
-- **覆盖场景核对**：成员 E 补充的 `isolatesContextsAndDoesNotDestroyPrototype()` 通过两个独立的真实 `MiniApplicationContext`（`first` 与 `second`）注册同名 `"shared"` 单例，同时在 `first` 注册 `"prototype"` 原型：
-  1. 断言同一容器内多次获取 `"shared"` 返回同一引用（`assertSame`），而两个独立容器的 `"shared"` 引用不同（`assertNotSame`），从公开容器入口验证了单例作用范围限定在“容器 + Bean 名称”。
-  2. 断言连续两次获取 `"prototype"` 返回不同实例（`assertNotSame`），且关闭两个容器后两个原型实例的 `destroyCount` 均为 `0`。
-  3. 测试同时将两个单例在 `close()` 后的 `destroyCount == 1` 作为**正向对照组**，排除了“容器销毁回调根本未执行导致计数为 0”的假阴性可能，弥补了原工厂单测只测独立工厂实例且未设置单例销毁正对照的边界不足。
-- **复核结论**：**通过**。该集成用例符合 `DefaultBeanFactory` 与 `SingletonScope`/`PrototypeScope` 的实现语义，与 [acceptance.md](../Task_E/acceptance.md#L141) 及 [test-results.csv](../Task_E/evidence/test-results.csv#L60) 中的执行记录完全一致，同意签收。
+`CoreIntegrationTest.isolatesContextsAndDoesNotDestroyPrototype()` 在两个独立容器中注册同名单例 `shared`。同一容器内多次查找的引用相同，跨容器比较则不同。第一个容器还创建了两个不同的原型。关闭后，单例各执行一次销毁回调，两个原型的 `destroyCount` 均为 0。单例的回调计数同时表明关闭流程已执行。
 
----
+## 8. 个人总结
 
-## 8. 工作汇总与 AI 使用核对
+### 实现与体会
 
-### 8.1 个人总结
+我负责 Bean 工厂、构造器注入、作用域、生命周期和场地登记。实现单例管理时，我需要为同一个 Bean 保存两种引用。业务调用要经过代理，关闭容器时却要在原始对象上执行销毁方法。把这两种用途分开后，我可以分别检查应用拿到的引用和实际收到回调的对象。
 
-本次负责 `DefaultBeanFactory` 与场地登记业务，让我直观体会到 IoC 容器把“对象创建图”与“生命周期管理”从业务入口抽离出来的价值。开发过程中最大的难点不在正常路径的反射调用，而在各种失败与边界状态下的一致性约束：构造器或 `@Init` 失败时不能污染单例缓存与 `creatingBeans` 栈；增强返回 JDK 代理后，销毁阶段必须针对内部保留的 `rawTarget` 逆序执行 `@Destroy`；继承链上子类覆写父类回调方法时，必须以子类自身注解状态覆盖父类定义。通过自行构造 `StubBeanDefinitionRegistry` 与 `RecordingBeanEnhancer` 替身独立验证这些约束，再与成员 A、C、E 的真实实现联调通过，让我切身体会到契约先行、面向接口隔离以及在失败路径上写足状态不变式断言的重要性。
+我用 `StubBeanDefinitionRegistry` 和 `RecordingBeanEnhancer` 单独测试工厂，再与容器和代理实现联调。创建失败后的第二次请求尤其值得检查。如果上一次调用留下了创建标记，重试就可能误报循环依赖。为此，我同时核对了重试时的构造次数和异常路径。
 
-### 8.2 AI 使用与人工核对说明
+### AI 使用与核对
 
-- **AI 辅助内容**：在编码与文档阶段使用 AI Coding Agent 辅助梳理 `DefaultBeanFactory` 的异常矩阵、生成工厂与场地业务初始实现、编写单测骨架以及绘制时序图并整理本报告初稿。
-- **代表性设计或修复决策**：
-  1. **规避 `Map.computeIfAbsent` 递归并发修改**：在实现 `SingletonScope.get` 时识别出递归注入依赖会修改同一个 `LinkedHashMap`，明确改用 `containsKey` → `creator.get()` → `put` 显式缓存流程，避免 Java 9+ 下的 `ConcurrentModificationException`。
-  2. **修正 `VenueService.reserve` 业务步骤顺序**：在复查合并代码对照任务书 §6.1 时，发现最初实现存在“先拼回执字符串、再调用 `store.save`”的顺序偏差，随后将其调整为严格“先保存记录 → 再生成回执 → 再发送通知”并重跑 `demo-venue` 单测验证通过。
-- **人工核对方法**：所有 AI 生成的代码与测试均逐条对照 [接口与规范.md](../分工和接口文档/接口与规范.md) 核验方法签名、异常类型与触发顺序；单测全部基于真实容器行为边界编写计数与引用断言（不依赖控制台打印）；最终对照 [acceptance.md](../Task_E/acceptance.md)、[design-acceptance.md](../Task_E/design-acceptance.md) 及 [test-results.csv](../Task_E/evidence/test-results.csv) 逐行确认了 `DefaultBeanFactoryTest`（14/14）、`VenueServiceTest`（2/2）与集成测试 `CoreIntegrationTest#X09`、`VenueIntegrationTest` 的真实通过记录。
+我使用 AI Coding Agent 梳理异常条件，起草工厂、场地服务和单元测试，并辅助绘制时序图、整理报告。核对递归装配时，我检查了缓存写入时机，改用先查找、再创建、最后写入的顺序。
+
+复查场地服务时，我发现原实现先拼接回执再保存记录，两种顺序生成的回执相同。对照任务书第 6.1 节，我把拼接语句移到 `store.save` 之后，重新运行场地单元测试，并查阅了[测试清单](../Task_E/evidence/test-results.csv)中工厂 14 次、场地 2 次单测及 X09、V01、V02 的集成记录。
