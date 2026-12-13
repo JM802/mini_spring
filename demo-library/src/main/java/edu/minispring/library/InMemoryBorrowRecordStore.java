@@ -1,12 +1,18 @@
 package edu.minispring.library;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class InMemoryBorrowRecordStore implements BorrowRecordStore {
+    private final List<BorrowRecord> records = new ArrayList<>();
+
+    @Override
     public void save(BorrowRecord record) {
-        throw new UnsupportedOperationException();
+        records.add(record);
     }
 
-    public java.util.List<BorrowRecord> findAll() {
-        throw new UnsupportedOperationException();
+    @Override
+    public List<BorrowRecord> findAll() {
+        return List.copyOf(records);
     }
-
 }
