@@ -27,6 +27,10 @@ final class MonitoringMethodInvocation implements MethodInvocation {
             return interceptors.get(index).invoke(this);
         }
         // 链尾执行真实目标，保证一次调用中目标仅执行一次
+        // 目标实现类可能为包级可见（非 public），从框架包反射调用需先放开访问检查
+        if (!method.canAccess(target)) {
+            method.trySetAccessible();
+        }
         return method.invoke(target, arguments);
     }
 

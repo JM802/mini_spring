@@ -216,4 +216,80 @@ class ProxyFactoryTest {
         assertSame(target, enhanced);
         assertTrue(sink.events.isEmpty());
     }
+
+    interface DefaultMonitoredOperations {
+        @Monitored
+        default String salute() {
+            return "default-salute";
+        }
+
+        String plain();
+    }
+
+    private static final class UsesDefaultMethod implements DefaultMonitoredOperations {
+        @Override
+        public String plain() {
+            return "plain";
+        }
+    }
+
+    private static final class OverridesWithoutAnnotation implements DefaultMonitoredOperations {
+        @Override
+        public String salute() {
+            return "override-without-annotation";
+        }
+
+        @Override
+        public String plain() {
+            return "plain";
+        }
+    }
+
+    private static final class OverridesWithAnnotation implements DefaultMonitoredOperations {
+        @Monitored
+        @Override
+        public String salute() {
+            return "override-with-annotation";
+        }
+
+        @Override
+        public String plain() {
+            return "plain";
+        }
+    }
+
+    @Test
+    @DisplayName("注解仅在接口 default 方法、实现类未覆写时不增强，返回原对象")
+    void defaultMethodAnnotationAloneDoesNotEnhance() {
+        RecordingTraceSink sink = new RecordingTraceSink();
+        UsesDefaultMethod target = new UsesDefaultMethod();
+
+        Object enhanced = new ProxyFactory(sink).enhance("usesDefault", target);
+
+        assertSame(target, enhanced);
+        assertTrue(sink.events.isEmpty());
+    }
+
+    @Test
+    @DisplayName("实现类覆写 default 且未标注 @Monitored 时不增强，以实现方法注解为准")
+    void overrideWithoutAnnotationWinsOverInterfaceDefault() {
+        RecordingTraceSink sink = new RecordingTraceSink();
+        OverridesWithoutAnnotation target = new OverridesWithoutAnnotation();
+
+        Object enhanced = new ProxyFactory(sink).enhance("overrideNoAnno", target);
+
+        assertSame(target, enhanced);
+        assertTrue(sink.events.isEmpty());
+    }
+
+    @Test
+    @DisplayName("实现类覆写并标注 @Monitored 时增强，按完整轨迹执行")
+    void overrideWithAnnotationIsEnhanced() {
+        RecordingTraceSink sink = new RecordingTraceSink();
+        OverridesWithAnnotation target = new OverridesWithAnnotation();
+        DefaultMonitoredOperations proxy = (DefaultMonitoredOperations) new ProxyFactory(sink).enhance("overrideAnno", target);
+
+        assertEquals("override-with-annotation", proxy.salute());
+        assertEquals(List.of("log-enter", "timer-start", "timer-end", "log-exit"), sink.events);
+    }
 }

@@ -85,8 +85,7 @@ public class ProxyFactory implements BeanEnhancer {
     private static boolean hasMonitoredReachableMethod(Class<?> targetClass, List<Class<?>> interfaces) {
         for (Class<?> each : interfaces) {
             for (Method method : each.getMethods()) {
-                Method implementation = resolveImplementationMethod(targetClass, method);
-                if (implementation != null && implementation.isAnnotationPresent(Monitored.class)) {
+                if (isMonitoredImplementation(resolveImplementationMethod(targetClass, method))) {
                     return true;
                 }
             }
@@ -102,6 +101,17 @@ public class ProxyFactory implements BeanEnhancer {
         }
     }
 
+    /**
+     * 判定解析到的实现方法是否为“实现类方法”且标注了 {@link Monitored}。
+     * 注解以最具体的 public 实现方法为准：只有声明在实现类（或祖先类）上的方法才计入增强；
+     * 未在实现类覆写、仅由接口 default 方法携带的注解属于接口而非实现方法，不计入增强。
+     */
+    private static boolean isMonitoredImplementation(Method implementation) {
+        return implementation != null
+                && !implementation.getDeclaringClass().isInterface()
+                && implementation.isAnnotationPresent(Monitored.class);
+    }
+
     private final class MonitoringInvocationHandler implements InvocationHandler {
         private final Object target;
 
@@ -113,7 +123,7 @@ public class ProxyFactory implements BeanEnhancer {
         public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
             Method implementation = resolveImplementationMethod(target.getClass(), method);
             try {
-                if (implementation != null && implementation.isAnnotationPresent(Monitored.class)) {
+                if (isMonitoredImplementation(implementation)) {
                     MethodInvocation invocation = new MonitoringMethodInvocation(target, implementation, args,
                             List.of(new LoggingInterceptor(sink), new TimingInterceptor(sink)));
                     return invocation.proceed();
