@@ -2,45 +2,45 @@
 
 ## 1. 验收依据和范围
 
-- 依据：[task.md](../task.md)、[接口与规范.md](../分工和接口文档/接口与规范.md) 中的测试用例与验收条款。
-- 本记录只签收自动化测试相关的 T01–T18、V01–V02、L01–L08、B01–B07、S01–S03、X01–X16，共 54 个编号；P01–P11 与 D01–D09 属于后续设计、文档和交付验收，不能以测试通过代替。
-- 验收方法：逐项核对需求、源码中具体测试方法的断言，再与 Surefire XML 的实际 testcase 匹配。测试执行通过不代表断言覆盖完整。
+本次验收依据[任务书](../task.md)和[接口与规范](../分工和接口文档/接口与规范.md)中的测试要求。四个模块共执行 83 次测试，全部通过。
+
+本次核对涉及 T01–T18、V01–V02、L01–L08、B01–B07、S01–S03、X01–X16，共 54 个验收编号。核对时，先检查测试方法中的断言是否覆盖相应要求，再根据 Surefire XML 中的 `testcase` 确认各次执行结果。设计模式（P01–P11）和文档交付（D01–D09）另行验收。
 
 ## 2. 环境与执行记录
 
 | 项目 | 实际记录 |
 | --- | --- |
-| 测试版本 | 基础提交 `f0a490fdc74fd1175b2ea62b61baafca1a72fdfc` + X05、X09、X10 未提交的测试修订（见第 6 节） |
-| 分支 | `task_E`（已同步 master） |
+| 测试版本 | `f015b0092bcffbd9d9441a191fd95bea5fd86b8b` |
+| 分支 | `task_E` |
 | 操作系统 | Windows 11 amd64 |
 | JDK | Eclipse Adoptium 21.0.13.1（依据 Surefire XML） |
 | Maven | 3.9.16 |
 | JUnit / Mockito | 5.11.4 / 5.14.2（依据父 POM） |
-| 实际执行命令 | `mvn -o -B "-Dstyle.color=never" -l Task_E/acceptance-retest.log clean verify` |
-| 执行结束时间（北京时间） | 2026-12-11 15:03:53 |
-| 构建总耗时 | 16.363 s |
+| 实际执行命令 | `mvn -o -B "-Dstyle.color=never" -l Task_E/evidence/minispring-verify-f015b00.tmp clean verify` |
+| 执行结束时间（北京时间） | 2026-12-13 16:56:15 |
+| 构建总耗时 | 10.512 s |
 | Maven 结果 | BUILD SUCCESS，退出码 0 |
-| 初次验收情况 | 76 次测试通过，2026-12-11 14:48:32；初次日志已不在当前目录 |
-| 修订后全量复测日志 | [acceptance.log](acceptance.log)（运行时文件名 acceptance-retest.log，现改名为 acceptance.log；UTF-8，78 次测试通过） |
-| 测试清单 | [evidence/test-results.csv](evidence/test-results.csv)（从本次 Surefire XML 提取，仅保留用例、结果、耗时、来源，不包含环境属性） |
+| 初次验收 | 2026-12-11 14:48:32，76 次测试全部通过。当前目录仅保留最新回归日志 |
+| 全量回归日志 | [acceptance.log](acceptance.log) 保存本次 Maven 输出，采用 UTF-8 编码 |
+| 测试清单 | [evidence/test-results.csv](evidence/test-results.csv) 从本次 Surefire XML 提取模块、测试类、方法、结果、耗时和报告路径，省略环境属性 |
 
-本次为有本地 Maven 依赖缓存的离线全量构建，尚未从最终源码 ZIP 的新解压目录复验。原始日志中的 Mockito/CDS 与测试模块空 JAR 警告正常保留；不影响本次测试结果。
+本次在项目工作区使用本地 Maven 依赖缓存离线构建。日志保留了 Mockito、JVM 类数据共享（CDS）和测试模块空 JAR 的警告，构建正常完成。最终源码 ZIP 解压后的构建与演示仍待复验。
 
 ## 3. 测试执行统计
 
 | 模块 | 执行 | 通过 | 失败 | 错误 | 跳过 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| minispring-core | 32 | 32 | 0 | 0 | 0 |
+| minispring-core | 37 | 37 | 0 | 0 | 0 |
 | demo-venue | 2 | 2 | 0 | 0 | 0 |
 | demo-library | 21 | 21 | 0 | 0 | 0 |
 | minispring-tests | 23 | 23 | 0 | 0 | 0 |
-| 合计 | 78 | 78 | 0 | 0 | 0 |
+| 合计 | 83 | 83 | 0 | 0 | 0 |
 
-其中 minispring-tests 包含 3 次基线契约检查、10 次核心集成、2 次场地集成、8 次图书集成。X05、X09 各新增一次测试执行，X10 强化原有测试，不增加执行次数。参数化用例依据 XML 的每次执行计数。
+`minispring-tests` 的 23 次执行包括 3 次基线契约检查、10 次核心集成、2 次场地集成和 8 次图书集成，与 12 月 11 日的复测相同。此次增加的 5 次执行全部来自核心模块，见第 6 节。参数化用例按 Surefire XML 中的实际执行次数计数。
 
-## 4. 证据索引（报告代号）
+## 4. 测试类与报告索引
 
-下表给出测试类的源码和原始报告定位。后续矩阵以 `Rxx#测试方法` 引用；报告位置为测试执行时的路径，`mvn clean` 会清理原始报告，可使用本次 CSV 保存的执行证据或重新构建复查。参数化方法在 XML 中带参数类型和序号，如 `rejectsUnavailableBooksBeforeRouting(BookStatus)[1]`、`[2]`，本记录核对了全部实例。
+第 5、6 节用 `Rxx#测试方法` 标明证据来源。按代号可在下表查到测试源码和对应的 Surefire XML。参数化方法在 XML 中带有参数类型和序号，例如 `rejectsUnavailableBooksBeforeRouting(BookStatus)[1]` 和 `[2]`。验收时逐次核对了这些执行结果。`mvn clean` 会清理原始报告，CSV 保留了本轮逐次执行的记录。
 
 | 代号 | 负责人 | 测试类与源码 | Surefire XML（相对项目根目录） |
 | --- | --- | --- | --- |
@@ -58,118 +58,129 @@
 | R12 | E | [CoreIntegrationTest](../minispring-tests/src/test/java/edu/minispring/tests/CoreIntegrationTest.java) | `minispring-tests/target/surefire-reports/TEST-edu.minispring.tests.CoreIntegrationTest.xml` |
 | R13 | E | [VenueIntegrationTest](../minispring-tests/src/test/java/edu/minispring/tests/VenueIntegrationTest.java) | `minispring-tests/target/surefire-reports/TEST-edu.minispring.tests.VenueIntegrationTest.xml` |
 | R14 | E | [LibraryIntegrationTest](../minispring-tests/src/test/java/edu/minispring/tests/LibraryIntegrationTest.java) | `minispring-tests/target/surefire-reports/TEST-edu.minispring.tests.LibraryIntegrationTest.xml` |
+| R15 | C | [ProxyFactoryPackageAccessTest](../minispring-core/src/test/java/edu/minispring/core/ProxyFactoryPackageAccessTest.java) | `minispring-core/target/surefire-reports/TEST-edu.minispring.core.ProxyFactoryPackageAccessTest.xml` |
 
 ## 5. 逐项验收矩阵
 
-**状态说明：** “通过”表示已定位测试方法、确认实际断言覆盖该编号主要条件且对应执行全部通过。初次核查的 3 个待补证据已修订并通过全量复测，本次 54 个测试验收编号全部通过，建议签收；尚未验收的设计、文档与交付条款不计入本结论。最终签收由负责人复核。
+表中“JUnit 结果”记录测试方法的运行结果，“验收结论”说明断言是否覆盖该编号的主要要求。初次核查发现的 3 处证据缺口已补齐，54 个编号均通过核查，待负责人复核签收。
 
 ### 5.1 框架及集成测试（T01–T18）
 
 | 编号 | 核对的主要断言 / 实际行为 | 测试方法与证据代号 | JUnit 结果 | 验收结论 |
 | --- | --- | --- | --- | --- |
-| T01 | 名称、接口获取同一已注册单例；调用返回 hello | `R01#T01_T12_delegationAndSnapshots`；`R12#findsRegisteredBeanByNameAndInterface` | PASS | 通过 |
-| T02 | 两次取 singleton 引用相同，构造、初始化及增强各一次 | `R03#singletonReusesSameReferenceAndInitializesOnce` | PASS | 通过 |
-| T03 | 两次取 prototype 引用不同，每个实例初始化一次 | `R03#prototypeCreatesAndInitializesFreshInstanceEachTime` | PASS | 通过 |
-| T04 | 注入 singleton 与直接获取引用相同；singleton 持有固定 prototype | `R03#injectsSingletonAndFixesPrototypeInsideSingleton` | PASS | 通过 |
-| T05 | 同接口多候选且无 Qualifier，抛 AmbiguousBeanException | `R03#throwsAmbiguousBeanExceptionWhenMultipleCandidatesWithoutQualifier` | PASS | 通过 |
-| T06 | 限定名选择正确；缺名、类型不符分别抛指定异常 | `R03#qualifierSelectsTargetOrFailsOnMissingNameOrTypeMismatch` | PASS | 通过 |
-| T07 | 两次循环报 A→B→A；无关 Bean 仍正常获取 | `R03#detectsCircularDependencyTwiceAndRecoversForUnrelatedBean` | PASS | 通过 |
-| T08 | 依赖先初始化、原目标逆序销毁、重复 close 不再销毁 | `R03#initializesInDependencyOrderAndDestroysRawTargetsInReverseOnce` | PASS | 通过 |
-| T09 | 完整日志/计时/目标轨迹、目标执行一次、耗时一次且非负 | `R04#t09MonitoredInvocationProducesFullTrace`；`R12#injectsMonitoredBeanByInterfaceAndRejectsConcreteTypeLookup` | PASS | 通过 |
-| T10 | 传递同一个运行时异常；退出轨迹完整且耗时报告一次 | `R04#t10RuntimeExceptionPropagatesUnchanged` | PASS | 通过 |
-| T11 | 真实容器按接口注入同一 JDK 代理，监控生效；按具体类获取报 BeanTypeException | `R12#injectsMonitoredBeanByInterfaceAndRejectsConcreteTypeLookup` | PASS | 通过 |
-| T12 | 两成功一失败；新旧快照 (3,2,1)/(2,2,0)；异常传播 | `R01#T01_T12_delegationAndSnapshots`；`R12#countsExternalLookupsAndKeepsOlderSnapshotsUnchanged` | PASS | 通过 |
-| T13 | 递归创建仅计一次；装饰前后单例/原型引用及代理轨迹一致 | `R01#T13_internalRecursiveCallCountsOnlyExternalRequest`；`R12#countsRecursiveLookupOnceAndPreservesFactorySemantics` | PASS | 通过 |
-| T14 | 真实装配，登记记录、回执、邮件、调用次数、监控轨迹正确 | `R13#reservesVenueAndSendsEmailThroughTheContainer` | PASS | 通过 |
-| T15 | 学生 14 天、教师 30 天，状态正确；不可借时记录和事件不变 | `R09#borrowsForStudentAndTeacher`；`R09#rejectsUnavailableBooksBeforeRouting`；`R14#studentBorrowsThroughMonitoredServiceAndReceivesEmail`；`R14#teacherBorrowsForThirtyDays`；`R14#rejectsBorrowingAnAlreadyBorrowedBook`；`R14#rejectsBorrowingABookUnderMaintenance` | PASS | 通过 |
-| T16 | 成功每次两监听器各一次；失败无新增记录、审计和通知 | `R09#borrowsForStudentAndTeacher`；`R09#rejectsUnavailableBooksBeforeRouting`；`R14#rejectsBorrowingAnAlreadyBorrowedBook`；`R14#rejectsBorrowingABookUnderMaintenance` | PASS | 通过 |
-| T17 | 短信真实客户端收到原始接收者和内容一次；mock false 抛 NoticeSendException | `R10#forwardsRecipientAndMessageToLegacyClient`；`R10#throwsNoticeSendExceptionWhenLegacyClientRejectsMessage` | PASS | 通过 |
-| T18 | 独立真实容器使用邮件、短信，借阅成功，监控轨迹和消息正确 | `R14#studentBorrowsThroughMonitoredServiceAndReceivesEmail`；`R14#studentBorrowsThroughMonitoredServiceAndReceivesSms` | PASS | 通过 |
+| T01 | 按名称和接口取得同一单例，调用问候方法返回 `hello` | `R01#T01_T12_delegationAndSnapshots`、`R12#findsRegisteredBeanByNameAndInterface` | PASS | 通过 |
+| T02 | 两次获取同一单例，构造、初始化和增强各执行一次 | `R03#singletonReusesSameReferenceAndInitializesOnce` | PASS | 通过 |
+| T03 | 两次获取原型得到不同对象，每个对象各初始化一次 | `R03#prototypeCreatesAndInitializesFreshInstanceEachTime` | PASS | 通过 |
+| T04 | 注入的单例与直接获取的单例引用相同。单例始终持有构造时注入的那个原型 | `R03#injectsSingletonAndFixesPrototypeInsideSingleton` | PASS | 通过 |
+| T05 | 同一接口有多个候选且缺少 `@Qualifier` 时，工厂抛出 `AmbiguousBeanException` | `R03#throwsAmbiguousBeanExceptionWhenMultipleCandidatesWithoutQualifier` | PASS | 通过 |
+| T06 | 限定名选中指定依赖。名称缺失时抛出 `NoSuchBeanException`，类型不符时抛出 `BeanTypeException` | `R03#qualifierSelectsTargetOrFailsOnMissingNameOrTypeMismatch` | PASS | 通过 |
+| T07 | 连续两次查找都报告循环路径 `A→B→A`，随后仍能获取无关 Bean | `R03#detectsCircularDependencyTwiceAndRecoversForUnrelatedBean` | PASS | 通过 |
+| T08 | 依赖先初始化，原始对象按初始化的逆序销毁。重复调用 `close` 不会再次销毁 | `R03#initializesInDependencyOrderAndDestroysRawTargetsInReverseOnce` | PASS | 通过 |
+| T09 | 日志与计时依次开始，目标执行一次，计时先于日志结束。耗时只上报一次且非负 | `R04#t09MonitoredInvocationProducesFullTrace`、`R12#injectsMonitoredBeanByInterfaceAndRejectsConcreteTypeLookup` | PASS | 通过 |
+| T10 | 调用方收到目标抛出的同一个运行时异常。计时和日志依次退出，耗时上报一次 | `R04#t10RuntimeExceptionPropagatesUnchanged` | PASS | 通过 |
+| T11 | 按接口注入的 JDK 代理与容器返回的代理相同，调用触发监控。按实现类获取时抛出 `BeanTypeException` | `R12#injectsMonitoredBeanByInterfaceAndRejectsConcreteTypeLookup` | PASS | 通过 |
+| T12 | 两次成功后，快照为 `(2, 2, 0)`。一次失败后，新快照为 `(3, 2, 1)`，旧快照保持原值，调用方收到原异常 | `R01#T01_T12_delegationAndSnapshots`、`R12#countsExternalLookupsAndKeepsOlderSnapshotsUnchanged` | PASS | 通过 |
+| T13 | 递归装配只计一次外部请求。接入统计前后，单例复用、原型创建和代理调用顺序一致 | `R01#T13_internalRecursiveCallCountsOnlyExternalRequest`、`R12#countsRecursiveLookupOnceAndPreservesFactorySemantics` | PASS | 通过 |
+| T14 | 通过场地装配入口登记一次，仓储增加一条记录，邮件正文与回执相同，监控记录完整 | `R13#reservesVenueAndSendsEmailThroughTheContainer` | PASS | 通过 |
+| T15 | 学生借期为 14 天，教师为 30 天。成功借阅后图书转为已借出，拒借时记录和事件保持原样 | `R09#borrowsForStudentAndTeacher`、`R09#rejectsUnavailableBooksBeforeRouting`、`R14#studentBorrowsThroughMonitoredServiceAndReceivesEmail`、`R14#teacherBorrowsForThirtyDays`、`R14#rejectsBorrowingAnAlreadyBorrowedBook`、`R14#rejectsBorrowingABookUnderMaintenance` | PASS | 通过 |
+| T16 | 借阅成功时审计和通知各执行一次，拒借时记录、审计和通知均无新增 | `R09#borrowsForStudentAndTeacher`、`R09#rejectsUnavailableBooksBeforeRouting`、`R14#rejectsBorrowingAnAlreadyBorrowedBook`、`R14#rejectsBorrowingABookUnderMaintenance` | PASS | 通过 |
+| T17 | 模拟短信客户端收到一次原始收件人和正文。用 Mockito 令客户端返回 `false` 时，适配器抛出 `NoticeSendException` | `R10#forwardsRecipientAndMessageToLegacyClient`、`R10#throwsNoticeSendExceptionWhenLegacyClientRejectsMessage` | PASS | 通过 |
+| T18 | 两个独立容器分别使用邮件和短信。两次借阅均成功，收件人、正文和监控顺序一致 | `R14#studentBorrowsThroughMonitoredServiceAndReceivesEmail`、`R14#studentBorrowsThroughMonitoredServiceAndReceivesSms` | PASS | 通过 |
 
 ### 5.2 场地业务（V01–V02）
 
 | 编号 | 核对的主要断言 / 实际行为 | 测试方法与证据代号 | JUnit 结果 | 验收结论 |
 | --- | --- | --- | --- | --- |
-| V01 | A-801、教学楼 201、小林；仓储、回执、次数、邮件完全一致 | `R05#reservesVenueAndSendsNoticeWithReadOnlySnapshots`；`R13#reservesVenueAndSendsEmailThroughTheContainer` | PASS | 通过 |
-| V02 | 两次获取同一 singleton JDK 代理，调用仍增强 | `R13#returnsTheSameMonitoredSingletonProxy` | PASS | 通过 |
+| V01 | 小林将活动 `A-801` 登记在教学楼 201。仓储新增一条记录，登记数为 1，邮件正文与回执相同 | `R05#reservesVenueAndSendsNoticeWithReadOnlySnapshots`、`R13#reservesVenueAndSendsEmailThroughTheContainer` | PASS | 通过 |
+| V02 | 两次获取返回同一个单例代理，通过第二次取得的 JDK 代理调用服务仍触发监控 | `R13#returnsTheSameMonitoredSingletonProxy` | PASS | 通过 |
 
 ### 5.3 图书业务（L01–L08）
 
 | 编号 | 核对的主要断言 / 实际行为 | 测试方法与证据代号 | JUnit 结果 | 验收结论 |
 | --- | --- | --- | --- | --- |
-| L01 | 学生借可用书，14 天，BORROWED，一条记录，审计通知各一次 | `R14#studentBorrowsThroughMonitoredServiceAndReceivesEmail` | PASS | 通过 |
-| L02 | 教师借可用书，30 天，BORROWED，一条记录，审计通知各一次 | `R14#teacherBorrowsForThirtyDays` | PASS | 通过 |
-| L03 | 重借拒绝，原状态、记录、审计、通知保持不变 | `R14#rejectsBorrowingAnAlreadyBorrowedBook` | PASS | 通过 |
-| L04 | 维修图书拒借，状态不变，无记录、审计、通知 | `R14#rejectsBorrowingABookUnderMaintenance` | PASS | 通过 |
-| L05 | 合法归还恢复 AVAILABLE 后可再借；AVAILABLE/MAINTENANCE 归还拒绝且不变 | `R14#returnsBorrowedBookAndMakesItAvailableForTheNextLoan`；`R14#rejectsReturningABookThatIsNotBorrowed` | PASS | 通过 |
-| L06 | 经 LibraryOperations 的代理借书，业务一次，轨迹和耗时正确 | `R14#studentBorrowsThroughMonitoredServiceAndReceivesEmail` | PASS | 通过 |
-| L07 | 短信装配后借阅成功，客户端仅一条正确接收者、内容的发送记录 | `R14#studentBorrowsThroughMonitoredServiceAndReceivesSms` | PASS | 通过 |
-| L08 | mock false 抛 NoticeSendException；调用一次；NoticeSender 公开签名不变 | `R10#throwsNoticeSendExceptionWhenLegacyClientRejectsMessage`；`R11#demoAssemblyAndOperationsUseSharedContracts` | PASS | 通过 |
+| L01 | 学生借阅可借图书，借期为 14 天。图书转为 `BORROWED`，新增一条记录，审计和通知各执行一次 | `R14#studentBorrowsThroughMonitoredServiceAndReceivesEmail` | PASS | 通过 |
+| L02 | 教师借阅可借图书，借期为 30 天。图书转为 `BORROWED`，新增一条记录，审计和通知各执行一次 | `R14#teacherBorrowsForThirtyDays` | PASS | 通过 |
+| L03 | 重复借阅被拒，图书状态、原借阅记录、审计和通知均保持原样 | `R14#rejectsBorrowingAnAlreadyBorrowedBook` | PASS | 通过 |
+| L04 | 维修中的图书拒绝借阅，状态保持原样，记录、审计和通知均为空 | `R14#rejectsBorrowingABookUnderMaintenance` | PASS | 通过 |
+| L05 | 已借出的图书归还后恢复为 `AVAILABLE`，可再次借出。归还可借或维修中的图书时，操作被拒且状态保持原样 | `R14#returnsBorrowedBookAndMakesItAvailableForTheNextLoan`、`R14#rejectsReturningABookThatIsNotBorrowed` | PASS | 通过 |
+| L06 | 通过 `LibraryOperations` 代理借书，业务执行一次，日志与计时按顺序退出，耗时上报一次 | `R14#studentBorrowsThroughMonitoredServiceAndReceivesEmail` | PASS | 通过 |
+| L07 | 装配短信适配器后，客户端只收到一条消息，收件人和正文均与请求相符 | `R14#studentBorrowsThroughMonitoredServiceAndReceivesSms` | PASS | 通过 |
+| L08 | 模拟客户端返回 `false` 时，适配器抛出 `NoticeSendException`。客户端只调用一次，`NoticeSender` 的公开签名保持原样 | `R10#throwsNoticeSendExceptionWhenLegacyClientRejectsMessage`、`R11#demoAssemblyAndOperationsUseSharedContracts` | PASS | 通过 |
 
 ### 5.4 图书规则（B01–B07）
 
 | 编号 | 核对的主要断言 / 实际行为 | 测试方法与证据代号 | JUnit 结果 | 验收结论 |
 | --- | --- | --- | --- | --- |
-| B01 | 真实两策略和路由正确；借阅工作流每次按身份选路由 | `R06#policiesReturnExpectedLoanDays`；`R06#routerReturnsMatchingPolicyInstance`；`R09#borrowsForStudentAndTeacher` | PASS | 通过 |
-| B02 | 真实 Book 的三种状态，AVAILABLE 可借，其余拒绝且不变 | `R07#availableBookCanBeBorrowed`；`R07#borrowedBookRejectsBorrow`；`R07#maintenanceBookRejectsBorrow` | PASS | 通过 |
-| B03 | 成功状态 BORROWED，记录包含 readerId、bookId、loanDays | `R09#borrowsForStudentAndTeacher`；`R14#studentBorrowsThroughMonitoredServiceAndReceivesEmail`；`R14#teacherBorrowsForThirtyDays` | PASS | 通过 |
-| B04 | 两类不可借状态拒绝，状态/记录/事件不变，策略路由无调用 | `R09#rejectsUnavailableBooksBeforeRouting`；`R14#rejectsBorrowingAnAlreadyBorrowedBook`；`R14#rejectsBorrowingABookUnderMaintenance` | PASS | 通过 |
-| B05 | 真实 Book 合法归还及再借；两种非法状态归还拒绝 | `R08#borrowedBookCanBeReturnedAndBorrowedAgain`；`R08#availableBookRejectsGiveBack`；`R08#maintenanceBookRejectsGiveBack`；`R14#returnsBorrowedBookAndMakesItAvailableForTheNextLoan`；`R14#rejectsReturningABookThatIsNotBorrowed` | PASS | 通过 |
-| B06 | 成功同步事件；通知/审计每次各一次；失败无事件 | `R09#borrowsForStudentAndTeacher`；`R09#rejectsUnavailableBooksBeforeRouting` | PASS | 通过 |
-| B07 | 真实容器通过 LibraryOperations 代理 borrow，业务和监控轨迹正确 | `R14#studentBorrowsThroughMonitoredServiceAndReceivesEmail` | PASS | 通过 |
+| B01 | 路由每次按读者身份选择策略，学生和教师策略分别返回 14 天和 30 天 | `R06#policiesReturnExpectedLoanDays`、`R06#routerReturnsMatchingPolicyInstance`、`R09#borrowsForStudentAndTeacher` | PASS | 通过 |
+| B02 | `Book` 只允许借出 `AVAILABLE` 图书，其余两种状态下拒绝借阅并保留原状态 | `R07#availableBookCanBeBorrowed`、`R07#borrowedBookRejectsBorrow`、`R07#maintenanceBookRejectsBorrow` | PASS | 通过 |
+| B03 | 借出后图书转为 `BORROWED`，记录包含 `readerId`、`bookId` 和 `loanDays` | `R09#borrowsForStudentAndTeacher`、`R14#studentBorrowsThroughMonitoredServiceAndReceivesEmail`、`R14#teacherBorrowsForThirtyDays` | PASS | 通过 |
+| B04 | 已借出和维修中的图书均在选择策略前拒借。路由调用次数为零，状态、记录和事件保持原样 | `R09#rejectsUnavailableBooksBeforeRouting`、`R14#rejectsBorrowingAnAlreadyBorrowedBook`、`R14#rejectsBorrowingABookUnderMaintenance` | PASS | 通过 |
+| B05 | 已借出的图书可以归还并再次借出。其余两种状态下归还被拒 | `R08#borrowedBookCanBeReturnedAndBorrowedAgain`、`R08#availableBookRejectsGiveBack`、`R08#maintenanceBookRejectsGiveBack`、`R14#returnsBorrowedBookAndMakesItAvailableForTheNextLoan`、`R14#rejectsReturningABookThatIsNotBorrowed` | PASS | 通过 |
+| B06 | 借阅成功后同步发布事件，通知和审计各执行一次。拒借时不发布成功事件 | `R09#borrowsForStudentAndTeacher`、`R09#rejectsUnavailableBooksBeforeRouting` | PASS | 通过 |
+| B07 | 通过容器提供的 `LibraryOperations` 代理调用 `borrow`，业务执行一次，监控事件按预期顺序出现 | `R14#studentBorrowsThroughMonitoredServiceAndReceivesEmail` | PASS | 通过 |
 
 ### 5.5 组件扫描（S01–S03）
 
 | 编号 | 核对的主要断言 / 实际行为 | 测试方法与证据代号 | JUnit 结果 | 验收结论 |
 | --- | --- | --- | --- | --- |
-| S01 | 递归发现、扫描/启动不提前构造、首次获取及注入、不注册未注解/抽象类 | `R02#S01_discoveryIsSortedAndDoesNotInitialize`；`R12#scansChildPackageAndInjectsDiscoveredBeanLazily` | PASS | 通过 |
-| S02 | 扫描与显式注册均单次初始化，依赖、代理及拦截轨迹一致 | `R12#scannedAndExplicitBeansHaveEquivalentLifecycleAndAop` | PASS | 通过 |
-| S03 | 与显式注册或同批子包名称冲突时整批拒绝且原定义保留 | `R02#S03_existingConflictIsAtomic`；`R02#S03_batchConflictIsAtomic`；`R12#scanCollisionPreservesExistingRegistrationAndRejectsOtherCandidates`；`R12#scanCollisionBetweenChildPackagesRejectsTheWholeBatch` | PASS | 通过 |
+| S01 | 递归扫描子包时跳过抽象类和未标注组件的类。扫描与启动期间不构造对象，首次获取时完成构造和注入 | `R02#S01_discoveryIsSortedAndDoesNotInitialize`、`R12#scansChildPackageAndInjectsDiscoveredBeanLazily` | PASS | 通过 |
+| S02 | 扫描注册和显式注册的组件均只初始化一次，依赖注入、代理行为和拦截顺序一致 | `R12#scannedAndExplicitBeansHaveEquivalentLifecycleAndAop` | PASS | 通过 |
+| S03 | 扫描结果与已有定义重名或同批子包出现重名时，整批注册失败，已有定义仍可查询 | `R02#S03_existingConflictIsAtomic`、`R02#S03_batchConflictIsAtomic`、`R12#scanCollisionPreservesExistingRegistrationAndRejectsOtherCandidates`、`R12#scanCollisionBetweenChildPackagesRejectsTheWholeBatch` | PASS | 通过 |
 
 ### 5.6 异常与边界（X01–X16）
 
 | 编号 | 核对的主要断言 / 实际行为 | 测试方法与证据代号 | JUnit 结果 | 验收结论 |
 | --- | --- | --- | --- | --- |
-| X01 | 重复名称立即抛异常，注册表快照不变 | `R01#X01_duplicateRetainsOriginal` | PASS | 通过 |
-| X02 | 关闭后获取异常且失败统计加一 | `R01#X02_closedGetCountsFailure` | PASS | 通过 |
-| X03 | 未注册类型报 NoSuchBeanException，已有候选构造计数 0 | `R03#throwsNoSuchBeanExceptionForUnregisteredTypeWithoutConstructing` | PASS | 通过 |
-| X04 | 多个 public 构造器报 BeanCreationException 且构造计数 0 | `R03#rejectsMultiplePublicConstructorsBeforeConstruction` | PASS | 通过 |
-| X05 | 无接口增强对象报 BeanCreationException；真实容器按名称、类型获取均失败，异常含 Bean 标识，其他 Bean 正常获取 | `R04#x05MonitoredWithoutInterfacesFails`；`R12#rejectsMonitoredBeanWithoutInterface` | PASS | 通过 |
-| X06 | 一单例销毁失败，其余仍按 C、B、A 逆序销毁；再次关闭不执行 | `R03#continuesReverseDestructionWhenOneDestroyFailsAndThrowsAggregatedException` | PASS | 通过 |
-| X07 | NEW 两次获取失败并计数，RUNNING 禁注册/扫描/再次启动，首次获取才构造 | `R01#X07_stateBeforeArgumentsAndLazyCreation`；`R12#countsRecursiveLookupOnceAndPreservesFactorySemantics` | PASS | 通过 |
-| X08 | 构造或 Init 首次失败；第二次重建成功，计数为 2，缓存成功实例 | `R03#retriesSingletonCreationAfterConstructorOrInitFailure` | PASS | 通过 |
-| X09 | 两个独立真实 Context 同名 singleton 引用不同、各自复用；关闭时 singleton 各销毁一次，两个 prototype 均不销毁 | `R03#isolatesSingletonsPerFactoryAndDoesNotDestroyPrototypes`；`R12#isolatesContextsAndDoesNotDestroyPrototype` | PASS | 通过 |
-| X10 | 直接经代理调用受监控 helper 产生完整拦截轨迹；连续两次 greet 内部自调用 helper 不产生额外拦截及耗时回调；未监控及 Object 方法无增强 | `R04#x10UnmonitoredSelfCallAndObjectMethodsAreNotEnhanced` | PASS | 通过 |
-| X11 | 反射验证五个注解 RUNTIME、Target 和 Qualifier 属性类型 | `R02#X11_annotationContracts` | PASS | 通过 |
-| X12 | 短信 false 抛异常；调用一次，图书 BORROWED、记录及审计各一条 | `R09#preservesBorrowWhenSmsFails` | PASS | 通过 |
-| X13 | 六类非法/重复生命周期回调在构造前失败；合法回调各一次 | `R03#validatesLifecycleAnnotationsBeforeConstructionAndExecutesValidPairOnce` | PASS | 通过 |
-| X14 | 通知时仓储已保存记录；原异常传播，记录数 1，通知仅尝试一次 | `R05#preservesSavedRecordAndPropagatesExactExceptionWhenNoticeFails` | PASS | 通过 |
-| X15 | null/空白/身份非法请求在访问协作对象前拒绝；未知图书报 BookNotFoundException，无新增副作用 | `R09#validatesBorrowBeforeLookingUpBooks`；`R09#rejectsUnknownBookWithoutSideEffects` | PASS | 通过 |
-| X16 | 非法取 Bean 的三次失败计数；非法扫描报错、空包扫描不改变定义和统计 | `R01#X16_invalidArgumentsAndEmptyScan` | PASS | 通过 |
+| X01 | 注册重名组件立即抛出异常，注册表快照保持原样 | `R01#X01_duplicateRetainsOriginal` | PASS | 通过 |
+| X02 | 容器关闭后获取 Bean 抛出异常，失败次数增加 1 | `R01#X02_closedGetCountsFailure` | PASS | 通过 |
+| X03 | 获取未注册类型时抛出 `NoSuchBeanException`，已有组件的构造次数为 0 | `R03#throwsNoSuchBeanExceptionForUnregisteredTypeWithoutConstructing` | PASS | 通过 |
+| X04 | 存在多个公开构造器时抛出 `BeanCreationException`，构造次数为 0 | `R03#rejectsMultiplePublicConstructorsBeforeConstruction` | PASS | 通过 |
+| X05 | 按名称和类型获取无接口的受监控 Bean 均抛出 `BeanCreationException`。异常信息标明对应 Bean，其他 Bean 仍可获取 | `R04#x05MonitoredWithoutInterfacesFails`、`R12#rejectsMonitoredBeanWithoutInterface` | PASS | 通过 |
+| X06 | 容器按 C、B、A 的顺序销毁单例。某个回调失败后仍继续清理，重复关闭不会再次执行回调 | `R03#continuesReverseDestructionWhenOneDestroyFailsAndThrowsAggregatedException` | PASS | 通过 |
+| X07 | `NEW` 状态下两次获取均计为失败。进入 `RUNNING` 后拒绝注册、扫描和再次启动，首次获取时才构造对象 | `R01#X07_stateBeforeArgumentsAndLazyCreation`、`R12#countsRecursiveLookupOnceAndPreservesFactorySemantics` | PASS | 通过 |
+| X08 | 首次构造或 `@Init` 失败后，第二次获取重新创建并缓存成功实例，构造次数为 2 | `R03#retriesSingletonCreationAfterConstructorOrInitFailure` | PASS | 通过 |
+| X09 | 不同容器中的同名单例各自复用，跨容器引用不同。关闭时各单例销毁一次，两个原型的销毁次数均为 0 | `R03#isolatesSingletonsPerFactoryAndDoesNotDestroyPrototypes`、`R12#isolatesContextsAndDoesNotDestroyPrototype` | PASS | 通过 |
+| X10 | 通过代理调用 `helper` 触发完整拦截链。连续两次调用 `greet` 时，内部自调用均未额外计时。未标注方法和 `Object` 方法不触发增强 | `R04#x10UnmonitoredSelfCallAndObjectMethodsAreNotEnhanced` | PASS | 通过 |
+| X11 | 反射检查五个注解的 `RUNTIME` 保留策略、`@Target` 声明及 `@Qualifier` 的属性类型 | `R02#X11_annotationContracts` | PASS | 通过 |
+| X12 | 短信客户端只调用一次，返回 `false` 后抛出通知异常。图书仍为 `BORROWED`，借阅记录和审计各有一条 | `R09#preservesBorrowWhenSmsFails` | PASS | 通过 |
+| X13 | 六类非法或重复声明的生命周期回调均在构造前被拒，合法回调各执行一次 | `R03#validatesLifecycleAnnotationsBeforeConstructionAndExecutesValidPairOnce` | PASS | 通过 |
+| X14 | 发送通知前已保存记录。通知仅尝试一次，调用方收到原异常，登记数仍为 1 | `R05#preservesSavedRecordAndPropagatesExactExceptionWhenNoticeFails` | PASS | 通过 |
+| X15 | 请求缺失、标识空白或身份缺失时，服务在访问仓储前拒绝请求。查无此书时抛出 `BookNotFoundException`，记录和事件均无新增 | `R09#validatesBorrowBeforeLookingUpBooks`、`R09#rejectsUnknownBookWithoutSideEffects` | PASS | 通过 |
+| X16 | 三次非法获取均计为失败。非法扫描抛出异常，扫描空包后定义和统计值保持原样 | `R01#X16_invalidArgumentsAndEmptyScan` | PASS | 通过 |
 
-## 6. 验收修订及复测记录
+## 6. 测试修订与回归结果
 
 | 编号 | 初次核查发现 | 修订内容 | 复测结果 |
 | --- | --- | --- | --- |
-| X05 | 原单测仅直接调用 ProxyFactory.enhance，未从公开获取入口验证。 | E 在 CoreIntegrationTest 中新增 rejectsMonitoredBeanWithoutInterface，验证真实容器注册后按名称、类型获取无接口受监控 Bean 均报错，其他 Bean 仍能获取。保留原单测。 | PASS |
-| X09 | 原单测仅比较两个独立工厂，未从真实容器入口验证隔离及关闭边界。 | E 在 CoreIntegrationTest 中新增 isolatesContextsAndDoesNotDestroyPrototype，使用真实 Context 比较同名 singleton 与 prototype，并以 singleton 销毁一次作为正向对照。保留原单测。 | PASS |
-| X10 | 原 helper 无 @Monitored 且不属于业务接口，无法充分证明可增强方法的自调用绕过代理。 | 在 ProxyFactoryTest 的原 X10 用例中增加 SelfCallingOperations 接口，helper 为可增强方法；加入外部直接调用的正向对照、内部自调用轨迹与耗时次数断言，保留原未标注、Object 和连续调用检查。 | PASS |
+| X05 | 原单测直接调用 `ProxyFactory.enhance`，缺少从容器入口获取对象的验证。 | E 保留原单测，在 `CoreIntegrationTest` 中新增 `rejectsMonitoredBeanWithoutInterface`。按名称和类型获取无接口的受监控 Bean 均抛出异常，其他 Bean 仍可获取。 | PASS |
+| X09 | 原单测只比较两个工厂创建的单例。 | E 保留原单测，在 `CoreIntegrationTest` 中新增 `isolatesContextsAndDoesNotDestroyPrototype`。测试比较两个容器中的同名单例，并用单例销毁回调的执行次数确认容器确实执行了清理。 | PASS |
+| X10 | 原来的 `helper` 既缺少 `@Monitored`，也未在接口中声明，无法判断自调用为何没有触发拦截。 | 在 `ProxyFactoryTest` 的原用例中增加 `SelfCallingOperations` 接口，并在 `helper` 的实现方法上标注 `@Monitored`。对比外部调用与自调用的事件和计时次数，同时保留对未标注方法、`Object` 方法及连续调用的检查。 | PASS |
 
-修订仅涉及两份测试源码，框架及业务生产源码未修改。为区分未提交测试修订和基础提交，记录本次参与构建的两份测试文件 Git blob 哈希（可用 `git hash-object <路径>` 复核）：
+12 月 11 日，X05 和 X09 各新增一个集成测试，X10 在原用例中补充断言。执行总数由 76 次增至 78 次。下表列出当时参与复测的两份测试源码及其 Git blob 哈希。
 
 | 测试源码 | Git blob 哈希 |
 | --- | --- |
 | minispring-tests/src/test/java/edu/minispring/tests/CoreIntegrationTest.java | `6fca419a6df118a6058cc6d1b36c160b2588ee3f` |
 | minispring-core/src/test/java/edu/minispring/core/internal/ProxyFactoryTest.java | `9d54e5b07f935557d6a91146f88dadd02f901db8` |
 
-复测使用 JDK 21 执行全量 clean verify，实际 78 次测试全部通过，无失败、错误或跳过；54 个测试验收编号的证据均已对应。第 2 节日志以及第 4、5 节索引、矩阵均已更新至本次结果。
+12 月 13 日的全量回归新增 5 次执行，全部来自 `minispring-core`。其中 1 次检查组件扫描，另外 4 次检查代理行为。
+
+| 补充场景 | 测试方法 | 结果 |
+| --- | --- | --- |
+| 扫描跳过没有公开构造器的组件 | `R02#scanSkipsComponentWithoutPublicConstructor` | PASS |
+| 仅接口默认方法标注 `@Monitored` | `R04#defaultMethodAnnotationAloneDoesNotEnhance` | PASS |
+| 覆写方法带注解时触发增强 | `R04#overrideWithAnnotationIsEnhanced` | PASS |
+| 覆写方法无注解时跳过增强 | `R04#overrideWithoutAnnotationWinsOverInterfaceDefault` | PASS |
+| 通过接口代理调用包级可见类的公开监控方法 | `R15#monitoredCallOnPackagePrivateTargetSucceeds` | PASS |
+
+场地模块仍执行原有的两项单元测试。X14 在发送通知时读取仓储，证实此时登记记录已经保存。保存与生成回执的先后顺序则通过查看 `VenueService.reserve` 确认，`store.save(record)` 位于生成回执的语句之前。
 
 ## 7. 后续验收
 
-- [ ] 由 A–D 核对对应编号、各自交接记录及相关测试修订。
-- [x] 补充 X05、X09、X10 的证据并实际运行全量复测。
-- [x] 修订 README 的 demo 命令及限制说明。2026-12-11 使用 JDK 21 在 Windows 下实际运行场地、图书 EMAIL、SMS 及无参默认 EMAIL，均以退出码 0 正常结束。Linux/macOS 命令按其类路径分隔符提供，未在本机独立执行。
-- [x] 完成 P01–P11 的设计模式源码及测试证据核查，见 [design-acceptance.md](design-acceptance.md)。
-- [x] 完成 E 负责的测试、集成验收、限制与 AI 使用说明报告初稿，见 [task_E_report.md](task_E_report.md)。本人身份、贡献率和最终章节编号待统稿确认。
-- [ ] 待报告统稿后补 P01–P11 的报告定位与主笔复核，并完成 D01–D09 的文档及打包证据。
-- [ ] 从最终源码 ZIP 新解压目录，以 JDK 21 执行 `mvn clean verify`、演示两套业务并更新最终结论。
+- [ ] A 至 D 分别复核本人负责的验收编号、交接记录和测试修订。
+- [x] 已补充 X05、X09、X10 的测试证据并完成全量复测。
+- [x] 已更新 README 中的演示命令与运行限制。2026-12-11 在 Windows 和 JDK 21 下运行场地登记，以及图书借阅的 EMAIL、SMS 和无参默认 EMAIL 三种配置，四次演示的退出码均为 0。Linux 和 macOS 命令按各自的类路径分隔符编写，尚未在对应系统上验证。
+- [x] 已核对 P01–P11 的源码与测试证据，详见[设计模式验收记录](design-acceptance.md)。
+- [x] 已完成[成员 E 的报告](task_E_report.md)初稿，涵盖测试方案、集成验收、实现限制和 AI 使用情况。
+- [ ] 在 Word 定稿中核对 P01–P11 的章节和页码，由各主笔复核技术内容，并补齐 D01–D09 的文档与交付证据。小组还需确认成员信息和贡献率。
+- [ ] 将最终源码 ZIP 解压到新目录，在 JDK 21 下执行 `mvn clean verify`，运行两套业务演示并记录结果。

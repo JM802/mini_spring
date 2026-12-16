@@ -53,7 +53,7 @@ V02 连续两次获取 `VenueOperations`，两次返回同一个 JDK 动态代�
 
 ## 测试环境、执行流程及结果
 
-复测环境为 Windows 11（amd64）、Eclipse Adoptium JDK 21.0.13.1 和 Maven 3.9.16。项目使用 JUnit 5.11.4 和 Mockito 5.14.2。复测基于 `f0a490f` 及当时工作区中的 X05、X09、X10 修订，这些修订随后并入提交 `7102a0b`。
+复测环境为 Windows 11（amd64）、Eclipse Adoptium JDK 21.0.13.1 和 Maven 3.9.16。项目使用 JUnit 5.11.4 和 Mockito 5.14.2。本次回归基于 `task_E` 分支的 `f015b00`。
 
 在项目根目录执行以下命令即可完成构建和测试。
 
@@ -61,22 +61,22 @@ V02 连续两次获取 `VenueOperations`，两次返回同一个 JDK 动态代�
 mvn clean verify
 ```
 
-本机已缓存全部依赖，复测采用 Maven 离线模式，并将日志以 UTF-8 编码写入文件。
+本次回归使用本地 Maven 缓存。用以下命令可以复现离线构建，并将日志直接写入验收记录。
 
 ```powershell
 $env:MAVEN_OPTS = "-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8"
-mvn -o -B "-Dstyle.color=never" -l Task_E/acceptance-retest.log clean verify
+mvn -o -B "-Dstyle.color=never" -l Task_E/acceptance.log clean verify
 ```
 
-2026 年 12 月 11 日 15:03:53（北京时间），Maven 构建成功（`BUILD SUCCESS`），退出码为 0，耗时 16.363 秒。四个模块共执行 78 次测试，全部通过。
+2026 年 12 月 13 日 16:56:15（北京时间），Maven 构建成功（`BUILD SUCCESS`），退出码为 0，耗时 10.512 秒。四个模块共执行 83 次测试，全部通过，失败、错误和跳过数均为 0。
 
 | 模块 | 执行数 | 通过数 | 失败 | 错误 | 跳过 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| minispring-core | 32 | 32 | 0 | 0 | 0 |
+| minispring-core | 37 | 37 | 0 | 0 | 0 |
 | demo-venue | 2 | 2 | 0 | 0 | 0 |
 | demo-library | 21 | 21 | 0 | 0 | 0 |
 | minispring-tests | 23 | 23 | 0 | 0 | 0 |
-| 合计 | 78 | 78 | 0 | 0 | 0 |
+| 合计 | 83 | 83 | 0 | 0 | 0 |
 
 `minispring-tests` 的 23 次执行包括 3 次基线契约检查、10 次核心集成测试、2 次场地集成测试和 8 次图书集成测试。参数化测试按每组参数的执行次数计入总数。
 
@@ -92,7 +92,7 @@ mvn -o -B "-Dstyle.color=never" -l Task_E/acceptance-retest.log clean verify
 | X09 | 原用例比较了两个独立工厂中的单例 | 两个 `MiniApplicationContext` 各自创建同名单例，所得引用不同。关闭容器后，单例的销毁回调执行一次，原型的销毁回调执行零次 |
 | X10 | `helper()` 缺少 `@Monitored`，原用例无法区分注解缺失和自调用绕过代理这两种原因 | 在 `ProxyFactoryTest` 中将 `helper()` 加入业务接口，并在实现方法上标注 `@Monitored`。通过代理调用 `helper()` 时触发完整拦截链，`greet()` 内部调用 `this.helper()` 时只记录 `greet()` 的一次增强 |
 
-X05 和 X09 各增加一个集成测试，X10 在原用例中增加对照断言。两份测试文件修订后，执行总数由 76 次增至 78 次，原有用例和新增用例均通过。
+12 月 11 日，X05 和 X09 各增加一个集成测试，X10 在原用例中增加对照断言。执行总数从 76 次增至 78 次。12 月 13 日的全量回归又验证了 5 个核心模块新增测试，覆盖扫描过滤、接口默认方法注解、实现类覆写和包级可见类的代理调用。`minispring-tests` 仍执行 23 次。
 
 ## 实际完成情况与已知限制
 
@@ -128,8 +128,8 @@ MiniSpring 支持显式注册和选做 B 的组件扫描，两种方式共用注
 
 ## 验收资料
 
-- [测试验收记录](acceptance.md)列出 54 个验收编号、测试方法、复测命令和测试源码哈希。
-- [Maven 复测日志](acceptance.log)记录各模块的构建输出和警告，运行时文件名为 `acceptance-retest.log`。
-- [测试执行清单](evidence/test-results.csv)汇总 78 条执行记录，并列出各模块 `target/surefire-reports/` 下的原始报告路径。
+- [测试验收记录](acceptance.md)列出 54 个验收编号、对应的测试方法、回归命令和测试版本。
+- [Maven 复测日志](acceptance.log)记录本次全量回归的构建输出和警告。
+- [测试执行清单](evidence/test-results.csv)汇总 83 条执行记录，并列出各模块 `target/surefire-reports/` 下的原始报告路径。
 - [设计模式验收记录](design-acceptance.md)列出 P01–P11 的实现位置、测试依据及替代方案。
 - [README](../README.md)说明构建环境、演示命令和使用限制。

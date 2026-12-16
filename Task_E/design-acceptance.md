@@ -2,29 +2,29 @@
 
 ## 1. 验收范围与结论
 
-依据 [task.md](../task.md) 和 [接口与规范.md](../分工和接口文档/接口与规范.md) 的十一处设计模式验收条款。对照生产源码中的职责、接口和实际运行行为，同时复核 [测试验收记录](acceptance.md) 和 [78 次实际执行结果](evidence/test-results.csv)。
+依据[任务书](../task.md)和[接口与规范](../分工和接口文档/接口与规范.md)，本次核查覆盖框架层 6 处、业务层 5 处设计模式应用。每项核查均对照源码中的职责划分、[测试验收记录](acceptance.md)中的断言和[逐次执行结果](evidence/test-results.csv)。
 
-当前生产源码基于提交 `f0a490fdc74fd1175b2ea62b61baafca1a72fdfc`，X05、X09、X10 已作测试修订。最近一次全量测试于 2026-12-11 15:03:53（北京时间）结束，78 次均通过。
+本次全量回归使用 `task_E` 分支的提交 `f015b00`，于 2026-12-13 16:56:15（北京时间）结束。83 次测试全部通过。
 
-**结论：P01–P11 的源码结构和可观察行为均符合要求（11/11）。** 下文给出报告主笔可据以撰写的取舍说明。由于最终 Word 设计报告尚未提交到当前项目目录，不能提前签收报告内的模式说明、图表一致性及成员复核；正式 P 项签收需在统稿后完成。
+P01–P11 的源码和运行行为均已通过核查（11/11）。各主笔还需对照 Word 定稿复核技术表述和图示，成员 E 汇总复核结果后完成签收。
 
 ## 2. 十一处模式应用矩阵
 
-每一项分别核对解决的问题、实现设计、执行证据和替代方案，并标明收益与代价。源码位置可按相对路径打开。
+下表按应用场景列出设计选择及其代价。测试编号对应测试验收记录第 5 节，相关源码见本文第 3 节。
 
-| 编号 | 模式或思想 | 主笔 | 解决的问题与实际实现 | 可观察证据（见测试验收记录） | 替代方案、收益与代价 | 源码及行为核查 |
+| 编号 | 模式或思想 | 主笔 | 问题与实现 | 测试依据 | 替代方案与取舍 | 核查结果 |
 | --- | --- | --- | --- | --- | --- | --- |
-| P01 | 工厂思想 | B | 应用不应在各处手工构造对象及递归装配依赖。DefaultBeanFactory 读取 BeanDefinition，resolveBean、createBean、resolveDependency 与 instantiate 通过注册类型、构造器和反射实现通用创建。 | T01 按名称和接口取同一 Bean；T04 复用正确注入的依赖；T05–T07 异常装配行为。 | 可直接 new 业务对象；工厂让未知的注册类型共用创建逻辑，但增加反射、异常处理和生命周期管理的复杂度。不把通用反射工厂硬称为 GoF 工厂方法。 | 通过 |
-| P02 | 作用域策略 | B | 统一 Scope.get(name, creator) 接口，将缓存复用与每次创建隔离。SingletonScope 使用按名缓存，PrototypeScope 每次调用 creator；DefaultBeanFactory.resolveBean 按 ScopeType 选择。 | T02 相同引用且只构造、初始化一次；T03 不同引用且分别初始化；X09 容器隔离、销毁边界。 | 可将每种作用域逻辑写进工厂分支；分离策略使缓存与创建行为更集中、可独立测试，但多了接口与对象，新增作用域仍需修改 ScopeType 和工厂选择逻辑。 | 通过 |
-| P03 | 外观 | A | 业务不需要掌握注册表、BeanFactory、统计与代理等内部对象，MiniApplicationContext 统一 register、scan、start、getBean、close 等入口，并负责内部装配及状态约束。 | T01 统一获取；T14 真实 VenueAssembly 装配；T12–T13 外部获取统计与递归边界。 | 可由业务直接调用注册表、工厂和代理工厂；外观隐藏内部细节，减少调用方依赖，但需维护统一入口与内部组件的协调。 | 通过 |
-| P04 | 代理 | C | 业务监控与目标行为解耦。ProxyFactory.enhance 根据接口及实现方法的 @Monitored 建立 JDK 代理，调用处理器选择真实方法并交给拦截器链。 | T09 顺序、调用次数及耗时；T11 注入接口后仍走代理；X05 无接口报错；X10 自调用不额外增强。 | 可在每个业务方法内手写日志、计时；代理集中增强且不改业务接口，但需要接口、反射，受自调用及具体类型获取限制。 | 通过 |
-| P05 | 责任链 | C | 日志、计时具有独立职责，MethodInterceptor.invoke 和 MethodInvocation.proceed 组成可推进链；MonitoringMethodInvocation 的 index 依次选择拦截器，最后调用目标。LoggingInterceptor、TimingInterceptor 用 finally 记录结束。 | T09 轨迹 log-enter、timer-start、target、timer-end、log-exit；T10 异常原样传播且两层退出。 | 可在代理中将两种监控硬编码为一段逻辑；责任链使各拦截器独立并有明确定序，但增加调用上下文及链传递复杂性，需防止顺序或 proceed 用法错误。 | 通过 |
-| P06 | 装饰器 | A | MetricsBeanFactory 实现 BeanFactory，持有同接口 delegate，在 getBean 两个重载的 finally 中累计 success/failure；Context 外部访问经装饰器，工厂递归调用绕开装饰器。 | T12 统计 (2,2,0) → (3,2,1)，旧快照不变、异常仍传播；T13 内部递归只计一次，且代理与作用域语义保留。 | 可在 DefaultBeanFactory 直接加计数；装饰器保持工厂职责单一并可独立包装，但多一层委托，需明确外部与内部统计边界。 | 通过 |
-| P07 | 借期策略 | C | 将按读者类型确定借期的变化隔离为 BorrowPolicy.loanDays，StudentPolicy 返回 14，TeacherPolicy 返回 30；DefaultBorrowPolicyRouter.route 每次按 ReaderType 选择。 | B01 两个真实策略及路由；T15 用同一流程按本次请求选择借期，拒绝时不调用路由。 | 可在 LibraryService 用条件表达式直接写死 14/30；策略易测试与扩充，主流程不依赖借期常量，但新增身份仍需修改枚举、路由及装配。 | 通过 |
-| P08 | 状态 | C | 图书操作是否合法取决于当前状态。Book 持有 BookState，requireBorrowable、borrow、giveBack 委托 AvailableState、BorrowedState 或 MaintenanceState，合法行为调用 transitionTo。 | B02 三种借阅状态；B05 合法归还及非法状态拒绝；L03–L05 真实装配。 | 可在 Book 的每个方法中写状态 switch；状态对象集中每种状态行为，但增加多个类及状态切换关系，新增状态仍需扩展 stateOf 和枚举。 | 通过 |
-| P09 | 模板方法 | D | 借阅步骤固定而成功后的扩展操作可变。AbstractBorrowWorkflow.executeBorrow 是 final，先校验、取书、检查状态，再路由借期、借出、保存记录及调用 afterBorrow；LibraryService 实现 afterBorrow 发布事件。 | B03 状态与记录；B06 成功同步通知；T15/B04 状态先于策略检查，失败不进入后续步骤。 | 可将所有步骤都写进 LibraryService；模板方法复用顺序并控制扩展点，但引入继承耦合，改变主流程需修改模板，实现子类只适合明确预留的变化。 | 通过 |
-| P10 | 观察者 | D | 借阅成功后的审计和通知不应硬编码在主流程。SynchronousBorrowEventPublisher 持有 BorrowListener 集合，publish 同步调用 onBorrowSucceeded；LibraryAssembly 注册 AuditListener、NoticeListener。 | T16 成功各一次、失败不新增；B06 同步执行；X12 通知异常传播且已完成的状态/记录/审计保持。 | 可在 LibraryService 直接调用审计和通知服务；观察者降低发布方对监听器的依赖、方便增加监听器，但同步调用会带来顺序及异常传播问题，本项目无异步或回滚。 | 通过 |
-| P11 | 适配器 | D | 第三方模拟 LegacySmsClient.pushText(phone, text) 返回 boolean，与统一 NoticeSender.send(recipient, message) 的 void 签名不同。SmsNoticeAdapter 组合客户端，转发参数并将 false 转为 NoticeSendException。 | T17 真实成功及 mock false；L07 真实短信装配；L08 接口保持不变及失败映射；X12 借阅失败边界。 | 可让通知监听器直接调用 LegacySmsClient 或改动第三方 API；适配器保持统一通知契约并隔离渠道差异，但增加包装类、转换及测试，需要保证失败语义明确。 | 通过 |
+| P01 | 工厂思想 | B | 业务入口手工装配服务时，必须了解各级依赖。`DefaultBeanFactory` 读取 `BeanDefinition`，由 `resolveBean`、`createBean` 和 `resolveDependency` 解析依赖，再通过 `instantiate` 反射调用构造器。 | T01 按名称和接口获取同一对象。T04 检查注入的依赖，T05–T07 分别检查候选歧义、限定名和循环依赖。 | 直接调用 `new` 可以在编译时检查构造参数。通用反射工厂可以创建框架预先未知的类型，代价是部分配置错误要到运行时才能发现，工厂还需统一处理异常和生命周期。 | 通过 |
+| P02 | 作用域策略 | B | `DefaultBeanFactory.resolveBean` 按 `ScopeType` 选择作用域。两种实现共用 `Scope.get(name, creator)`，`SingletonScope` 按名称缓存对象，`PrototypeScope` 每次调用 `creator`。 | T02 两次获取返回同一引用，构造和初始化各一次。T03 返回两个分别初始化的对象。X09 检查容器隔离及销毁范围。 | 把缓存判断直接写进工厂可以减少类的数量。单独实现作用域便于分别测试复用规则，新增作用域仍需扩展 `ScopeType` 和工厂的选择逻辑。 | 通过 |
+| P03 | 外观 | A | `MiniApplicationContext` 负责装配内部组件，通过 `register`、`scan`、`start`、`getBean` 和 `close` 管理从注册到关闭的操作顺序。 | T01 验证两种查找入口。T14 通过 `VenueAssembly` 获取服务。T12–T13 检查外部请求和内部递归的计数范围。 | 若应用直接调用注册表和工厂，每个入口都要处理启动与关闭顺序。外观简化了调用方，内部组件的协调和状态检查由上下文承担。 | 通过 |
+| P04 | 代理 | C | `ProxyFactory.enhance` 为接口可达且实现方法标有 `@Monitored` 的调用创建 JDK 代理。代理处理器将受监控的调用交给拦截器链。 | T09 检查顺序、次数与耗时。T11 经接口注入后仍触发监控。X05 检查缺少接口时的异常，X10 确认自调用不重复计时。 | 在业务方法内直接记录日志和耗时会重复编写退出逻辑。代理可复用这段逻辑，但依赖接口和反射。调用方须按接口获取服务，内部自调用会绕过代理。 | 通过 |
+| P05 | 责任链 | C | `MonitoringMethodInvocation` 用索引依次调用两个拦截器。每个 `MethodInterceptor.invoke` 通过 `MethodInvocation.proceed` 继续执行，链尾调用目标。日志和计时拦截器都在 `finally` 中记录退出。 | T09 的事件顺序为 `log-enter → timer-start → target → timer-end → log-exit`。T10 中两层拦截器均执行退出逻辑，调用方收到原异常。 | 把日志和计时合写在代理中可以省去调用上下文。拆分后两项处理可独立调整，但要保证调用顺序正确，每层只推进一次。 | 通过 |
+| P06 | 装饰器 | A | `MetricsBeanFactory` 实现 `BeanFactory`，持有同接口的 `delegate`。两个 `getBean` 重载在 `finally` 中记录成败。只有外部请求经过装饰器，工厂自行递归解析依赖。 | T12 的快照从 `(2, 2, 0)` 变为 `(3, 2, 1)`，旧快照保持原值，原异常继续传播。T13 中递归装配只计一次，作用域与代理行为一致。 | 若在 `DefaultBeanFactory` 内计数，每次查找都要区分请求来源。装饰器增加一层委托，换来独立的统计逻辑，装配时须确保两个外部入口都经过这一层。 | 通过 |
+| P07 | 借期策略 | C | `DefaultBorrowPolicyRouter.route` 每次按 `ReaderType` 选择策略。`StudentPolicy` 和 `TeacherPolicy` 实现 `BorrowPolicy.loanDays`，分别返回 14 天和 30 天。 | B01 检查路由返回的策略实例及借期。T15 检查不同读者的借阅结果，B04 确认拒借时没有调用路由。 | 直接在 `LibraryService` 中按身份分支更简短。独立策略便于单独测试和调整借期，新增身份时仍需修改枚举、路由和装配。 | 通过 |
+| P08 | 状态 | C | `Book` 将 `requireBorrowable`、`borrow` 和 `giveBack` 委托给当前的 `BookState`。`AvailableState`、`BorrowedState` 和 `MaintenanceState` 各自判断操作是否合法，允许转换时调用 `transitionTo`。 | B02 检查三种状态下的借阅结果，B05 检查归还。L03–L05 在容器中验证重复借阅、维修中拒借和归还后再借。 | 逐个方法使用 `switch` 会重复判断状态。状态类把同一状态下的行为集中在一处，完整转换关系分布在多个类中。新增状态还需扩展枚举和 `stateOf`。 | 通过 |
+| P09 | 模板方法 | D | `AbstractBorrowWorkflow` 将 `executeBorrow` 声明为 `final`，固定校验、查书、检查状态、计算借期、借出和保存的顺序。`LibraryService` 覆写 `afterBorrow`，在保存后发布事件。 | B03 检查图书状态和记录。B06 验证同步通知。T15、B04 检查拒借时的状态和路由调用次数。 | 把步骤集中在一个服务方法里便于顺序阅读。模板让子类复用整个流程，但引入继承关系。子类只能覆写预留步骤，调整主流程仍要修改模板。 | 通过 |
+| P10 | 观察者 | D | `LibraryAssembly` 依次登记 `AuditListener` 和 `NoticeListener`。`SynchronousBorrowEventPublisher.publish` 同步调用各 `BorrowListener` 的 `onBorrowSucceeded` 方法。 | T16、B06 验证成功时审计和通知各执行一次，拒借时均无新增。X12 中通知异常传给调用方，借出状态、记录和审计均保留。 | 由服务直接调用审计和通知时，新增处理步骤要改服务。改为登记监听器后，服务只负责发布事件。同步执行增加借阅耗时，异常会中断后续监听，已完成的操作不会回滚。 | 通过 |
+| P11 | 适配器 | D | `NoticeSender.send(recipient, message)` 返回 `void`，`LegacySmsClient.pushText(phone, text)` 返回布尔值。`SmsNoticeAdapter` 持有客户端，原样转发参数，将 `false` 转为 `NoticeSendException`。 | T17 检查模拟客户端收到的参数和失败处理。L07 验证短信装配，L08 检查接口签名和异常转换。X12 确认发送失败时借阅记录已经保存。 | 直接调用旧客户端会让通知监听器承担返回值判断。适配器保留第三方接口和统一的通知接口，代价是装配时多一个对象，还需单独验证参数转发和异常转换。 | 通过 |
 
 ## 3. 模式源码索引
 
@@ -45,22 +45,22 @@
 - **P10**：[BorrowEventPublisher.java](../demo-library/src/main/java/edu/minispring/library/BorrowEventPublisher.java)、[SynchronousBorrowEventPublisher.java](../demo-library/src/main/java/edu/minispring/library/SynchronousBorrowEventPublisher.java)（addListener、publish）；[BorrowListener.java](../demo-library/src/main/java/edu/minispring/library/BorrowListener.java)、[AuditListener.java](../demo-library/src/main/java/edu/minispring/library/AuditListener.java)、[NoticeListener.java](../demo-library/src/main/java/edu/minispring/library/NoticeListener.java)、[LibraryAssembly.java](../demo-library/src/main/java/edu/minispring/library/LibraryAssembly.java)。
 - **P11**：[NoticeSender.java](../demo-library/src/main/java/edu/minispring/library/NoticeSender.java)、[SmsNoticeAdapter.java](../demo-library/src/main/java/edu/minispring/library/SmsNoticeAdapter.java)（send）、[LegacySmsClient.java](../demo-library/src/main/java/edu/minispring/library/LegacySmsClient.java)（pushText）、LibraryAssembly.configure。
 
-## 4. 需要在 Word 报告中准确说明的区别
+## 4. 设计职责与适用范围
 
-1. **作用域策略与 GoF 单例/原型**：单例作用域是同一容器、同一 Bean 名称返回同一最终引用，不意味着该 Java 类全局只能创建一个对象；原型作用域是按需重新构造，而不是 GoF Prototype 的克隆机制。X09 验证不同容器同名 singleton 隔离。
-2. **代理与装饰器**：ProxyFactory 面向业务接口，为受监控业务方法提供透明拦截；MetricsBeanFactory 面向 BeanFactory 接口，为获取操作增加统计，不替代原工厂行为。二者虽都可组合包装，但目标与边界不同。
-3. **策略与状态**：借期策略根据本次读者身份选择算法，并不负责改变图书状态；状态对象根据图书当前状态管理合法操作和状态转换。
-4. **模板方法与观察者**：模板规定借阅步骤顺序，afterBorrow 是固定扩展点；观察者决定成功事件具体通知哪些独立监听者。发布是同步的，并非框架级事件总线。
-5. **适配器与装配**：增加通知渠道的变化应集中于 NoticeSender 实现及 LibraryAssembly 的选择；核心 IoC/AOP 不依赖具体渠道。本项目渠道有限，扩展枚举和装配仍需调整。
+1. **Bean 作用域与 GoF 单例、原型**。GoF 单例由类本身限制实例数量。MiniSpring 按容器和注册名称复用对象，两个容器可以各自持有同名单例。GoF 原型通过复制已有对象创建实例，原型作用域则在每次获取时重新解析依赖并调用构造器（X09）。
+2. **代理与装饰器**。`MetricsBeanFactory` 统计调用方获取 Bean 的次数，`ProxyFactory` 创建的代理监控业务方法。获取一次服务后，连续调用两次受监控方法，访问统计增加一次，代理上报两次耗时。
+3. **借期策略与图书状态**。状态对象根据图书当前状态判断能否借出。检查通过后，路由才根据本次请求的读者身份选择借期策略。即使教师享有 30 天借期，也要等上一位读者归还后才能借阅同一本书。
+4. **模板方法与观察者**。借阅模板规定保存记录后调用 `afterBorrow`。`LibraryService` 在此发布成功事件，图书模块的同步发布器按登记顺序调用监听器。模板决定何时发布事件，监听器决定如何处理事件。
+5. **适配器与装配**。`SmsNoticeAdapter` 负责转发参数并解释短信客户端的返回值，`LibraryAssembly` 根据渠道选择 `NoticeSender` 实现。新增渠道还要扩展枚举和装配逻辑，核心容器及借阅流程可继续复用。
 
 ## 5. 主笔复核与正式签收
 
-| 主笔 | 应核对并纳入报告的模式 | 当前状态 |
+| 成员 | 复核范围 | 当前进度 |
 | --- | --- | --- |
-| A | P03、P06 | 代码及测试通过；待核对报告内容 |
-| B | P01、P02 | 代码及测试通过；待核对报告内容 |
-| C | P04、P05、P07、P08 | 代码及测试通过；待核对报告内容 |
-| D | P09、P10、P11 | 代码及测试通过；待核对报告内容 |
-| E | 汇总 11 项矩阵、交叉核查测试编号、审核替代设计与收益代价 | 本记录已完成；待最终 Word 中的章节和页码复核 |
+| A | P03、P06 | 源码和测试已核查，待主笔复核报告 |
+| B | P01、P02 | 源码和测试已核查，待主笔复核报告 |
+| C | P04、P05、P07、P08 | 源码和测试已核查，待主笔复核报告 |
+| D | P09、P10、P11 | 源码和测试已核查，待主笔复核报告 |
+| E | 汇总 11 项核查结果，核对测试编号及各方案的取舍 | 已整理验收记录，待核对 Word 定稿的章节和页码 |
 
-当前未发现需要修改生产源码的设计模式缺项。正式报告签收时逐项补实际章节、页码，确认技术表述和四张图与当前版本一致，再进入 D01–D09 最终验收。不得将本记录代替必须提交的 Word 设计报告。
+代码与测试核查已完成。各主笔复核时需逐项确认正文和四张图与当前实现一致。成员 E 在定稿后补录章节和页码，并按 D01–D09 核对报告及交付文件。

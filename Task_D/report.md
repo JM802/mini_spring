@@ -90,5 +90,5 @@ T18 在两个独立容器中提交相同的学生借阅请求。邮件和短信�
 
 我使用 AI 辅助梳理接口约定、编写借阅流程和单元测试，并整理报告。第一版参数检查照着 X15 列出的几种输入写，漏掉了空白读者标识和归还时的空白书号。复查[接口与规范](../分工和接口文档/接口与规范.md#L90)时，我发现通用参数约定还要求所有必需的业务标识都不能为 `null` 或全空白。于是把书号校验放进借还共用的 `findBook`，在借阅入口补上读者标识校验，并用 `verifyNoInteractions` 检查非法请求在访问仓储前就已退出。
 
-我对照[设计模式核查记录](../Task_E/design-acceptance.md)检查了 P09 至 P11 的实现，并按方法名核对了 12 月 11 日的[测试执行清单](../Task_E/evidence/test-results.csv)。随后在 JDK 21 下复跑了三个测试类。`LibraryServiceTest` 的 7 次、`SmsNoticeAdapterTest` 的 2 次和 `LibraryIntegrationTest` 的 8 次执行均通过。
+我对照[设计模式核查记录](../Task_E/design-acceptance.md)检查了 P09 至 P11 的实现，并按方法名核对了[测试执行清单](../Task_E/evidence/test-results.csv)。随后在 JDK 21 下复跑了三个测试类。`LibraryServiceTest` 的 7 次、`SmsNoticeAdapterTest` 的 2 次和 `LibraryIntegrationTest` 的 8 次执行均通过。
 
