@@ -1,11 +1,13 @@
 package edu.minispring.venue;
 
+import edu.minispring.core.Component;
 import edu.minispring.core.Monitored;
 import edu.minispring.core.Qualifier;
 
 /**
  * Venue reservation service storing records and sending synchronous confirmation notices.
  */
+@Component
 public class VenueService implements VenueOperations {
     private final VenueStore store;
     private final NoticeSender sender;

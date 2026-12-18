@@ -5,7 +5,10 @@ import edu.minispring.core.TraceSink;
 import edu.minispring.core.ScopeType;
 
 public final class VenueAssembly {
-    private VenueAssembly() {}
+    private VenueAssembly() {
+    }
+
+    // 默认日志耗时实现
     public static MiniApplicationContext createContext() {
         return assemble(new MiniApplicationContext());
     }

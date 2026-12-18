@@ -26,17 +26,19 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Default {@link ManagedBeanFactory} supporting constructor injection, scope strategies,
- * lifecycle callbacks, circular dependency detection, and proxy enhancement delegation.
+ * Default {@link ManagedBeanFactory} supporting constructor injection, scope
+ * strategies,
+ * lifecycle callbacks, circular dependency detection, and proxy enhancement
+ * delegation.
  */
 public class DefaultBeanFactory implements ManagedBeanFactory {
     private final BeanDefinitionRegistry registry;
-    private final BeanEnhancer enhancer;
-    private final Scope singletonScope = new SingletonScope();
-    private final Scope prototypeScope = new PrototypeScope();
-    private final LinkedHashSet<String> creatingBeans = new LinkedHashSet<>();
-    private final List<SingletonInstance> initializedSingletons = new ArrayList<>();
-    private boolean closed = false;
+    private final BeanEnhancer enhancer;// AOP
+    private final Scope singletonScope = new SingletonScope();// 单例
+    private final Scope prototypeScope = new PrototypeScope();// 原型
+    private final LinkedHashSet<String> creatingBeans = new LinkedHashSet<>();// 正在创建的bean名字
+    private final List<SingletonInstance> initializedSingletons = new ArrayList<>();// 保存已经完成创建流程的单例及其销毁方法
+    private boolean closed = false;// 标记工厂是否已经关闭
 
     public DefaultBeanFactory(BeanDefinitionRegistry registry, BeanEnhancer enhancer) {
         if (registry == null) {
@@ -49,6 +51,7 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
         this.enhancer = enhancer;
     }
 
+    // 根据name找到对应的beandefinition
     @Override
     public Object getBean(String name) {
         ensureOpen();
@@ -68,10 +71,12 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
         if (type == null) {
             throw new IllegalArgumentException("Bean type must not be null");
         }
+        // candidate只允许为1
         List<BeanDefinition> candidates = registry.findByType(type);
         if (candidates == null || candidates.isEmpty()) {
             throw new NoSuchBeanException("No bean registered for type " + type.getName());
         }
+        // 只允许一个子类，不允许多个type
         if (candidates.size() > 1) {
             String candidateNames = candidates.stream()
                     .map(BeanDefinition::name)
@@ -85,7 +90,7 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
             throw new BeanTypeException("Bean '" + definition.name() + "' of runtime type "
                     + bean.getClass().getName() + " is not assignable to requested type " + type.getName());
         }
-        return type.cast(bean);
+        return type.cast(bean);// AOP后返回的可能是代理对象而不是原始对象
     }
 
     @Override
@@ -136,40 +141,43 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
         }
     }
 
+    // 返回单例还是创建新对象
     private Object resolveBean(BeanDefinition definition) {
         if (definition == null || definition.scope() == null) {
             throw new BeanCreationException("Invalid bean definition: " + definition);
         }
         Scope scope = definition.scope() == ScopeType.SINGLETON ? singletonScope : prototypeScope;
-        return scope.get(definition.name(), () -> createBean(definition));
+        return scope.get(definition.name(), () -> createBean(definition));// 策略模式，scope采取不同的对象获取策略
     }
 
     private Object createBean(BeanDefinition definition) {
         String name = definition.name();
+        // 防止循环依赖问题
         if (creatingBeans.contains(name)) {
             throw new CircularDependencyException(
                     "Circular dependency detected: " + buildCircularPath(name));
         }
 
-        Class<?> impl = definition.implementation();
-        validateConcreteClass(name, impl);
-        Constructor<?> constructor = findUniquePublicConstructor(name, impl);
-        LifecycleCallbacks callbacks = inspectLifecycleCallbacks(name, impl);
+        Class<?> impl = definition.implementation(); // 获取class对象
+        validateConcreteClass(name, impl);// 是否是具体类
+        Constructor<?> constructor = findUniquePublicConstructor(name, impl);// 返回所有构造器，且只允许一个
+        LifecycleCallbacks callbacks = inspectLifecycleCallbacks(name, impl);// 获取生命周期方法
 
-        creatingBeans.add(name);
+        creatingBeans.add(name);// 正在创建name的bean
         try {
-            Parameter[] parameters = constructor.getParameters();
-            Object[] args = new Object[parameters.length];
+            Parameter[] parameters = constructor.getParameters();// 构造器参数信息
+            Object[] args = new Object[parameters.length];// 真正的参数对象，需要创建或者获取的
             for (int i = 0; i < parameters.length; i++) {
                 args[i] = resolveDependency(name, parameters[i]);
-            }
+            } // 解析各个参数依赖，每个参数具体是哪个class对象，然后真正获取或者创建对应的对象
 
-            Object rawTarget = instantiate(name, constructor, args);
-            invokeInit(name, rawTarget, callbacks.initMethod());
-            Object exposed = enhanceTarget(name, rawTarget);
+            Object rawTarget = instantiate(name, constructor, args);// 真正创建所有对象
+            invokeInit(name, rawTarget, callbacks.initMethod());// 执行初始化方法
+            Object exposed = enhanceTarget(name, rawTarget);// AOP，rawtarget只是原始bean对象，exposed是AOP的对象
 
             if (definition.scope() == ScopeType.SINGLETON) {
                 initializedSingletons.add(new SingletonInstance(name, rawTarget, callbacks.destroyMethod()));
+                // name 原始bean 销毁方法
             }
             return exposed;
         } finally {
@@ -199,6 +207,7 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
 
     private static Constructor<?> findUniquePublicConstructor(String name, Class<?> impl) {
         Constructor<?>[] constructors = impl.getConstructors();
+        // 构造器数量不能大于1，恰好一个public
         if (constructors.length != 1) {
             throw new BeanCreationException("Bean '" + name + "' (" + impl.getName()
                     + ") must declare exactly one public constructor, found " + constructors.length);
@@ -206,6 +215,7 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
         return constructors[0];
     }
 
+    // 找到init destory两个方法
     private static LifecycleCallbacks inspectLifecycleCallbacks(String name, Class<?> impl) {
         Method initMethod = null;
         Method destroyMethod = null;
@@ -265,16 +275,17 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
         }
     }
 
+    // 需要根据参数真正获取一个对象，但是这里只是一个参数的对象，在instantiate才真正创建最后的对象
     private Object resolveDependency(String ownerBeanName, Parameter parameter) {
         Class<?> paramType = parameter.getType();
-        Qualifier qualifier = parameter.getAnnotation(Qualifier.class);
+        Qualifier qualifier = parameter.getAnnotation(Qualifier.class);// 申明优先
         if (qualifier != null) {
             String qualifiedName = qualifier.value();
             if (qualifiedName == null || qualifiedName.isBlank()) {
                 throw new BeanCreationException(
                         "Bean '" + ownerBeanName + "' has @Qualifier with blank value");
             }
-            BeanDefinition targetDef = registry.findByName(qualifiedName);
+            BeanDefinition targetDef = registry.findByName(qualifiedName);// 按照名字找beandefinition
             if (targetDef == null) {
                 throw new NoSuchBeanException("No bean registered with name '" + qualifiedName + "'");
             }
@@ -283,7 +294,7 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
                         + targetDef.implementation().getName()
                         + " is not assignable to parameter type " + paramType.getName());
             }
-            Object resolved = resolveBean(targetDef);
+            Object resolved = resolveBean(targetDef);// 按照单例或者原型创建对象
             if (!paramType.isInstance(resolved)) {
                 throw new BeanTypeException("Qualified bean '" + qualifiedName + "' of runtime type "
                         + resolved.getClass().getName()
@@ -292,6 +303,7 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
             return resolved;
         }
 
+        // 没有优先级注解，直接根据类型找然后根据单例或者原型创建或者复用bean
         List<BeanDefinition> candidates = registry.findByType(paramType);
         if (candidates == null || candidates.isEmpty()) {
             throw new NoSuchBeanException(
@@ -307,7 +319,7 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
                             + " required by '" + ownerBeanName + "': [" + candidateNames + "]");
         }
         BeanDefinition targetDef = candidates.get(0);
-        Object resolved = resolveBean(targetDef);
+        Object resolved = resolveBean(targetDef);// 这里是创建或者获取bean
         if (!paramType.isInstance(resolved)) {
             throw new BeanTypeException("Dependency bean '" + targetDef.name() + "' of runtime type "
                     + resolved.getClass().getName()
@@ -319,7 +331,7 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
     private static Object instantiate(String name, Constructor<?> constructor, Object[] args) {
         try {
             constructor.trySetAccessible();
-            return constructor.newInstance(args);
+            return constructor.newInstance(args);// 使用已经准备好的依赖对象，反射创建当前 Bean
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
             throw new BeanCreationException("Constructor failed for bean '" + name + "'", cause);
@@ -328,13 +340,14 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
         }
     }
 
+    // 初始化方法
     private static void invokeInit(String name, Object target, Method initMethod) {
         if (initMethod == null) {
             return;
         }
         try {
             initMethod.trySetAccessible();
-            initMethod.invoke(target);
+            initMethod.invoke(target);// 对target执行初始化方法
         } catch (InvocationTargetException e) {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
             throw new BeanCreationException("@Init method failed for bean '" + name + "'", cause);
@@ -343,6 +356,7 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
         }
     }
 
+    // AOP增强
     private Object enhanceTarget(String name, Object rawTarget) {
         Object exposed;
         try {
@@ -358,9 +372,12 @@ public class DefaultBeanFactory implements ManagedBeanFactory {
         return exposed;
     }
 
-    private record SingletonInstance(String name, Object rawTarget, Method destroyMethod) {}
+    private record SingletonInstance(String name, Object rawTarget, Method destroyMethod) {
+    }
 
-    private record LifecycleCallbacks(Method initMethod, Method destroyMethod) {}
+    private record LifecycleCallbacks(Method initMethod, Method destroyMethod) {
+    }
 
-    private record MethodSignature(String name, List<Class<?>> parameterTypes) {}
+    private record MethodSignature(String name, List<Class<?>> parameterTypes) {
+    }
 }
